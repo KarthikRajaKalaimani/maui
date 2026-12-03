@@ -12,6 +12,20 @@ namespace Microsoft.Maui.DeviceTests
 {
 	public partial class EditorHandlerTests
 	{
+		[Fact]
+		public async Task Issue23003EditorHasVisibleBorder()
+		{
+			await InvokeOnMainThreadAsync(() =>
+			{
+				var handler = CreateHandler(new EditorStub());
+				var layer = handler.PlatformView.Layer;
+
+				Assert.True(layer.BorderWidth > 0);
+				Assert.NotNull(layer.BorderColor);
+				Assert.True(layer.BorderColor.Alpha > 0);
+			});
+		}
+
 #if IOS
 		[Fact(DisplayName = "Placeholder Size is the same as control")]
 		public async Task PlaceholderFontHasTheSameSize()

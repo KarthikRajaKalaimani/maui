@@ -24,9 +24,16 @@ namespace Microsoft.Maui.Handlers
 			base.PlatformArrange(rect);
 		}
 
+		IUITraitChangeRegistration? _traitChangeRegistration;
+
 		protected override MauiTextView CreatePlatformView()
 		{
+			// UITextView has no built-in border (unlike UITextField's RoundedRect used by Entry),
+			// so add a matching outline to make the Editor discoverable as an input field.
 			var platformEditor = new MauiTextView();
+			platformEditor.Layer.BorderWidth = 0.5f;
+			platformEditor.Layer.CornerRadius = 5f;
+			UpdateBorderColor(platformEditor);
 			platformEditor.AddMauiDoneAccessoryView(this);
 			return platformEditor;
 		}
@@ -41,12 +48,38 @@ namespace Microsoft.Maui.Handlers
 		protected override void ConnectHandler(MauiTextView platformView)
 		{
 			_proxy.Connect(VirtualView, platformView);
+
+			// CGColor doesn't adapt to light/dark mode, so re-resolve it on theme changes.
+			if (OperatingSystem.IsIOSVersionAtLeast(17) || OperatingSystem.IsMacCatalystVersionAtLeast(17))
+			{
+				_traitChangeRegistration ??= platformView.RegisterForTraitChanges<UITraitUserInterfaceStyle>(
+					static (IUITraitEnvironment view, UITraitCollection _) =>
+					{
+						if (view is UITextView textView)
+						{
+							UpdateBorderColor(textView);
+						}
+					});
+			}
 		}
 
 		protected override void DisconnectHandler(MauiTextView platformView)
 		{
 			_proxy.Disconnect(platformView);
+
+			if (_traitChangeRegistration is not null)
+			{
+				if (OperatingSystem.IsIOSVersionAtLeast(17) || OperatingSystem.IsMacCatalystVersionAtLeast(17))
+				{
+					platformView.UnregisterForTraitChanges(_traitChangeRegistration);
+				}
+
+				_traitChangeRegistration = null;
+			}
 		}
+
+		static void UpdateBorderColor(UITextView platformView) =>
+			platformView.Layer.BorderColor = UIColor.SystemGray4.GetResolvedColor(platformView.TraitCollection).CGColor;
 
 		public override bool NeedsContainer
 		{
