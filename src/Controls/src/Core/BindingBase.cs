@@ -52,6 +52,7 @@ namespace Microsoft.Maui.Controls
 		/// <remarks>
 		/// Used to format or composite the resulting bound value for display. Implementations follow standard <see cref="string.Format(string,object)" /> semantics.
 		/// An explicitly set converter culture is used for formatting when the target property accepts a <see cref="string"/>; otherwise, <see cref="CultureInfo.CurrentCulture"/> is used.
+		/// Children of a converter-less <see cref="MultiBinding"/> use its target type instead of the intermediate object property.
 		/// </remarks>
 		public string StringFormat
 		{
@@ -173,10 +174,15 @@ namespace Microsoft.Maui.Controls
 		// Null preserves string.Format's default provider behavior when no culture is specified.
 		internal virtual CultureInfo StringFormatCulture => null;
 
+		internal Type StringFormatTargetTypeOverride { get; set; }
+
 		// Non-string targets parse the formatted string back using CurrentCulture (see BindingExpressionHelper.TryConvert),
 		// so only apply the explicit culture when the formatted string is assigned to the target as-is.
 		internal CultureInfo GetStringFormatCulture(Type targetPropertyType)
-			=> targetPropertyType is null || targetPropertyType.IsAssignableFrom(typeof(string)) ? StringFormatCulture : null;
+		{
+			targetPropertyType = StringFormatTargetTypeOverride ?? targetPropertyType;
+			return targetPropertyType is null || targetPropertyType.IsAssignableFrom(typeof(string)) ? StringFormatCulture : null;
+		}
 
 		internal virtual object GetSourceValue(object value, Type targetPropertyType)
 		{

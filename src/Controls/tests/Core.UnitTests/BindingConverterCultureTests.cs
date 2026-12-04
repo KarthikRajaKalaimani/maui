@@ -228,9 +228,147 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
+		[Theory]
+		[InlineData(false, 1)]
+		[InlineData(false, 2)]
+		[InlineData(true, 1)]
+		[InlineData(true, 2)]
+		public void NestedStringFormatWithConverterCultureDoesNotCorruptNonStringTarget(bool multiBinding, int depth)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.FontSizeProperty, CreateNestedMultiBinding(multiBinding, depth));
+
+				Assert.Equal(12.5, label.FontSize);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void NestedStringFormatWithConverterCultureFormatsStringTarget(bool multiBinding)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.TextProperty, CreateNestedMultiBinding(multiBinding, 2));
+
+				Assert.Equal("12,5", label.Text);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Fact]
+		public void NestedStringFormatKeepsTargetCultureAfterBindingContextChanges()
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.FontSizeProperty, CreateNestedMultiBinding(false, 2));
+				label.BindingContext = new SizeViewModel { Size = 13.5 };
+
+				Assert.Equal(13.5, label.FontSize);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Fact]
+		public void MultiBindingConverterReceivesChildFormattedWithConverterCulture()
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var converter = new CapturingMultiValueConverter();
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.FontSizeProperty, new MultiBinding
+				{
+					Bindings = { CreateNestedMultiBinding(false, 1) },
+					Converter = converter
+				});
+
+				Assert.Equal("12,5", converter.Value);
+				Assert.Equal(12.5, label.FontSize);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Fact]
+		public void RemovedMultiBindingChildFormatsForItsNewTarget()
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var child = new Binding(nameof(SizeViewModel.Size), stringFormat: "{0:F1}")
+				{
+					ConverterCulture = CultureInfo.GetCultureInfo("de-DE")
+				};
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.FontSizeProperty, new MultiBinding { Bindings = { child }, StringFormat = "{0}" });
+				label.RemoveBinding(Label.FontSizeProperty);
+				label.SetBinding(Label.TextProperty, child);
+
+				Assert.Equal("12,5", label.Text);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		static MultiBinding CreateNestedMultiBinding(bool multiBinding, int depth)
+		{
+			var culture = CultureInfo.GetCultureInfo("de-DE");
+			BindingBase binding = multiBinding
+				? new MultiBinding
+				{
+					Bindings = { new Binding(nameof(SizeViewModel.Size)) },
+					StringFormat = "{0:F1}",
+					ConverterCulture = culture
+				}
+				: new Binding(nameof(SizeViewModel.Size), stringFormat: "{0:F1}") { ConverterCulture = culture };
+			for (var i = 0; i < depth; i++)
+				binding = new MultiBinding { Bindings = { binding }, StringFormat = "{0}" };
+			return (MultiBinding)binding;
+		}
+
 		class SizeViewModel
 		{
-			public double Size => 12.5;
+			public double Size { get; set; } = 12.5;
+		}
+
+		class CapturingMultiValueConverter : IMultiValueConverter
+		{
+			public object Value { get; private set; }
+
+			public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+			{
+				Value = values[0];
+				return 12.5;
+			}
+
+			public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 		}
 
 		static TypedBinding<MockViewModel, string> CreateTypedBinding(CultureInfo culture = null)

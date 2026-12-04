@@ -197,6 +197,8 @@ namespace Microsoft.Maui.Controls
 					{
 						var binding = Bindings[i];
 						binding.RelativeSourceTargetOverride = targetObject as Element;
+						// Children of a converter-less MultiBinding format for the eventual target, not its object proxy.
+						binding.StringFormatTargetTypeOverride = Converter == null ? StringFormatTargetTypeOverride ?? targetProperty.ReturnType : null;
 						var bp = _bpProxies[i] = BindableProperty.Create($"mb-proxy{i}", typeof(object), typeof(MultiBinding), null, bindingMode, propertyChanged: OnBindingChanged);
 						_proxyObject.SetBinding(bp, binding);
 					}
@@ -299,6 +301,10 @@ namespace Microsoft.Maui.Controls
 				if (_bpProxies != null && _proxyObject != null)
 					foreach (var proxybp in _bpProxies)
 						_proxyObject.RemoveBinding(proxybp);
+
+				if (_bindings != null)
+					foreach (var binding in _bindings)
+						binding.StringFormatTargetTypeOverride = null;
 
 				_bpProxies = null;
 				_proxyObject = null;
