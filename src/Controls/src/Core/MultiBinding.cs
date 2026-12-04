@@ -23,6 +23,7 @@ namespace Microsoft.Maui.Controls
 		SetterSpecificity _specificity;
 		BindableObject _proxyObject;
 		BindableProperty[] _bpProxies;
+		BindingBase[] _appliedBindings;
 		bool _applying;
 
 		/// <summary>
@@ -191,14 +192,16 @@ namespace Microsoft.Maui.Controls
 				if (_bpProxies == null)
 				{
 					_bpProxies = new BindableProperty[Bindings.Count];
+					_appliedBindings = new BindingBase[Bindings.Count];
 					_applying = true;
 					var bindingMode = Mode == BindingMode.Default ? targetProperty.DefaultBindingMode : Mode;
 					for (var i = 0; i < Bindings.Count; i++)
 					{
-						var binding = Bindings[i];
+						var binding = _appliedBindings[i] = Bindings[i];
 						binding.RelativeSourceTargetOverride = targetObject as Element;
-						// Children of a converter-less MultiBinding format for the eventual target, not its object proxy.
-						binding.StringFormatTargetTypeOverride = Converter == null ? StringFormatTargetTypeOverride ?? targetProperty.ReturnType : null;
+						// Children format for the eventual target rather than the object proxy: a converter may pass their
+						// formatted string through unchanged, and a non-string target then parses it with CurrentCulture.
+						binding.StringFormatTargetTypeOverride = StringFormatTargetTypeOverride ?? targetProperty.ReturnType;
 						var bp = _bpProxies[i] = BindableProperty.Create($"mb-proxy{i}", typeof(object), typeof(MultiBinding), null, bindingMode, propertyChanged: OnBindingChanged);
 						_proxyObject.SetBinding(bp, binding);
 					}
@@ -302,10 +305,12 @@ namespace Microsoft.Maui.Controls
 					foreach (var proxybp in _bpProxies)
 						_proxyObject.RemoveBinding(proxybp);
 
-				if (_bindings != null)
-					foreach (var binding in _bindings)
+				// Bindings can be mutated while applied, so clear the children that were actually applied.
+				if (_appliedBindings != null)
+					foreach (var binding in _appliedBindings)
 						binding.StringFormatTargetTypeOverride = null;
 
+				_appliedBindings = null;
 				_bpProxies = null;
 				_proxyObject = null;
 				_weakTarget = null;

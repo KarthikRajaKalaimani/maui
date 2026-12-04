@@ -290,21 +290,19 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 		}
 
 		[Fact]
-		public void MultiBindingConverterReceivesChildFormattedWithConverterCulture()
+		public void PassThroughMultiBindingConverterDoesNotCorruptNonStringTarget()
 		{
 			var originalCulture = CultureInfo.CurrentCulture;
 			try
 			{
 				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-				var converter = new CapturingMultiValueConverter();
 				var label = new Label { BindingContext = new SizeViewModel() };
 				label.SetBinding(Label.FontSizeProperty, new MultiBinding
 				{
 					Bindings = { CreateNestedMultiBinding(false, 1) },
-					Converter = converter
+					Converter = new PassThroughMultiValueConverter()
 				});
 
-				Assert.Equal("12,5", converter.Value);
 				Assert.Equal(12.5, label.FontSize);
 			}
 			finally
@@ -314,7 +312,31 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 		}
 
 		[Fact]
-		public void RemovedMultiBindingChildFormatsForItsNewTarget()
+		public void PassThroughMultiBindingConverterFormatsStringTarget()
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.TextProperty, new MultiBinding
+				{
+					Bindings = { CreateNestedMultiBinding(false, 1) },
+					Converter = new PassThroughMultiValueConverter()
+				});
+
+				Assert.Equal("12,5", label.Text);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void RemovedMultiBindingChildFormatsForItsNewTarget(bool removeFromBindingsFirst)
 		{
 			var originalCulture = CultureInfo.CurrentCulture;
 			try
@@ -324,8 +346,11 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 				{
 					ConverterCulture = CultureInfo.GetCultureInfo("de-DE")
 				};
+				var multiBinding = new MultiBinding { Bindings = { child }, StringFormat = "{0}" };
 				var label = new Label { BindingContext = new SizeViewModel() };
-				label.SetBinding(Label.FontSizeProperty, new MultiBinding { Bindings = { child }, StringFormat = "{0}" });
+				label.SetBinding(Label.FontSizeProperty, multiBinding);
+				if (removeFromBindingsFirst)
+					multiBinding.Bindings.Remove(child);
 				label.RemoveBinding(Label.FontSizeProperty);
 				label.SetBinding(Label.TextProperty, child);
 
@@ -358,15 +383,9 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			public double Size { get; set; } = 12.5;
 		}
 
-		class CapturingMultiValueConverter : IMultiValueConverter
+		class PassThroughMultiValueConverter : IMultiValueConverter
 		{
-			public object Value { get; private set; }
-
-			public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-			{
-				Value = values[0];
-				return 12.5;
-			}
+			public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) => values[0];
 
 			public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 		}
