@@ -18,6 +18,7 @@ public class Issue17867 : ContentPage
 		};
 		promptButton.Clicked += async (_, _) =>
 		{
+			resultLabel.Text = "Waiting";
 			var result = await DisplayPromptAsync("Test", "Test", "Ok", "Cancel", "Placeholder", 3, Keyboard.Numeric);
 			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
 		};
@@ -29,6 +30,7 @@ public class Issue17867 : ContentPage
 		};
 		promptWithKeyboardAcceptButton.Clicked += async (_, _) =>
 		{
+			resultLabel.Text = "Waiting";
 			var result = await DisplayPromptAsync("Test", "Test", "Ok", "Cancel", "Placeholder", 3, Keyboard.Numeric, "", acceptOnKeyboardDone: true);
 			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
 		};
@@ -40,6 +42,7 @@ public class Issue17867 : ContentPage
 		};
 		cancelOnlyPromptButton.Clicked += async (_, _) =>
 		{
+			resultLabel.Text = "Waiting";
 			var result = await DisplayPromptAsync("Test", "Test", null, "Cancel", "Placeholder", 3, Keyboard.Numeric, "", acceptOnKeyboardDone: true);
 			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
 		};
@@ -51,6 +54,7 @@ public class Issue17867 : ContentPage
 		};
 		emptyAcceptPromptButton.Clicked += async (_, _) =>
 		{
+			resultLabel.Text = "Waiting";
 			var result = await DisplayPromptAsync("Test", "Test", "", "Cancel", "Placeholder", 3, Keyboard.Numeric, "", acceptOnKeyboardDone: true);
 			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
 		};

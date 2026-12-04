@@ -62,7 +62,8 @@ namespace Microsoft.Maui.Controls.Internals
 		/// <summary>Gets the keyboard type for the input field.</summary>
 		public Keyboard Keyboard { get; }
 
-		internal bool AcceptOnKeyboardDone { get; set; }
+		/// <summary>Gets whether the prompt can be accepted using the Android keyboard's Done or Enter action.</summary>
+		public bool AcceptOnKeyboardDone { get; internal set; }
 
 		/// <summary>Gets the task completion source for the user's input.</summary>
 		public TaskCompletionSource<string> Result { get; }
