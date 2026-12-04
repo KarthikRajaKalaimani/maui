@@ -263,7 +263,7 @@ namespace Microsoft.Maui.Controls
 			if (valuearray != null && Converter != null)
 				value = Converter.Convert(valuearray, targetPropertyType, ConverterParameter, ConverterCulture);
 
-			if (valuearray != null && Converter == null && StringFormat != null && BindingBase.TryFormat(StringFormat, valuearray, StringFormatCulture, out var formatted))
+			if (valuearray != null && Converter == null && StringFormat != null && BindingBase.TryFormat(StringFormat, valuearray, GetStringFormatCulture(targetPropertyType), out var formatted))
 				return formatted;
 
 			if (ReferenceEquals(BindableProperty.UnsetValue, value))

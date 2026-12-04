@@ -51,7 +51,7 @@ namespace Microsoft.Maui.Controls
 		/// <value>A standard <see cref="string.Format(string,object)" /> composite format string. For single-value bindings use one placeholder (e.g., <c>{0:C2}</c>).</value>
 		/// <remarks>
 		/// Used to format or composite the resulting bound value for display. Implementations follow standard <see cref="string.Format(string,object)" /> semantics.
-		/// An explicitly set converter culture is used for formatting; otherwise, <see cref="CultureInfo.CurrentCulture"/> is used.
+		/// An explicitly set converter culture is used for formatting when the target property accepts a <see cref="string"/>; otherwise, <see cref="CultureInfo.CurrentCulture"/> is used.
 		/// </remarks>
 		public string StringFormat
 		{
@@ -173,6 +173,11 @@ namespace Microsoft.Maui.Controls
 		// Null preserves string.Format's default provider behavior when no culture is specified.
 		internal virtual CultureInfo StringFormatCulture => null;
 
+		// Non-string targets parse the formatted string back using CurrentCulture (see BindingExpressionHelper.TryConvert),
+		// so only apply the explicit culture when the formatted string is assigned to the target as-is.
+		internal CultureInfo GetStringFormatCulture(Type targetPropertyType)
+			=> targetPropertyType is null || targetPropertyType.IsAssignableFrom(typeof(string)) ? StringFormatCulture : null;
+
 		internal virtual object GetSourceValue(object value, Type targetPropertyType)
 		{
 			// A converter returning Binding.DoNothing means "leave the target untouched" (#11740)
@@ -182,7 +187,7 @@ namespace Microsoft.Maui.Controls
 			if (value == null && TargetNullValue != null)
 				return TargetNullValue;
 
-			if (StringFormat != null && TryFormat(StringFormat, value, StringFormatCulture, out var formatted))
+			if (StringFormat != null && TryFormat(StringFormat, value, GetStringFormatCulture(targetPropertyType), out var formatted))
 				return formatted;
 
 			return value;

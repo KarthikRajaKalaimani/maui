@@ -198,6 +198,41 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
+		[Theory]
+		[InlineData(false)]
+		[InlineData(true)]
+		public void StringFormatWithConverterCultureDoesNotCorruptNonStringTarget(bool multiBinding)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var culture = CultureInfo.GetCultureInfo("de-DE");
+				BindingBase binding = multiBinding
+					? new MultiBinding
+					{
+						Bindings = { new Binding(nameof(SizeViewModel.Size)) },
+						StringFormat = "{0:F1}",
+						ConverterCulture = culture
+					}
+					: new Binding(nameof(SizeViewModel.Size), stringFormat: "{0:F1}") { ConverterCulture = culture };
+
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.FontSizeProperty, binding);
+
+				Assert.Equal(12.5, label.FontSize);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		class SizeViewModel
+		{
+			public double Size => 12.5;
+		}
+
 		static TypedBinding<MockViewModel, string> CreateTypedBinding(CultureInfo culture = null)
 		{
 			var binding = new TypedBinding<MockViewModel, string>(
