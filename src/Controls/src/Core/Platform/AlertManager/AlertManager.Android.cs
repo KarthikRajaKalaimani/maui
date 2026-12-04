@@ -267,6 +267,17 @@ namespace Microsoft.Maui.Controls.Platform
 				alertDialog.SetButton((int)DialogButtonType.Negative, arguments.Cancel, (o, args) => arguments.SetResult(null));
 				alertDialog.SetCancelEvent((o, args) => { arguments.SetResult(null); });
 
+				editText.ImeOptions = global::Android.Views.InputMethods.ImeAction.Done;
+				editText.EditorAction += (o, args) =>
+				{
+					var isDone = args.ActionId == global::Android.Views.InputMethods.ImeAction.Done;
+					var isEnterDown = args.Event?.KeyCode == Keycode.Enter && args.Event.Action == KeyEventActions.Down;
+					args.Handled = isDone || isEnterDown;
+
+					if (args.Handled)
+						alertDialog.GetButton((int)DialogButtonType.Positive)?.PerformClick();
+				};
+
 				alertDialog.Window.SetSoftInputMode(SoftInput.StateVisible);
 				alertDialog.Show();
 				RegisterDialog(
