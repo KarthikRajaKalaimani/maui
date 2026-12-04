@@ -1,6 +1,7 @@
 #nullable disable
 using System;
 using System.Collections;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 
@@ -50,6 +51,7 @@ namespace Microsoft.Maui.Controls
 		/// <value>A standard <see cref="string.Format(string,object)" /> composite format string. For single-value bindings use one placeholder (e.g., <c>{0:C2}</c>).</value>
 		/// <remarks>
 		/// Used to format or composite the resulting bound value for display. Implementations follow standard <see cref="string.Format(string,object)" /> semantics.
+		/// An explicitly set converter culture is used for formatting; otherwise, <see cref="CultureInfo.CurrentCulture"/> is used.
 		/// </remarks>
 		public string StringFormat
 		{
@@ -168,6 +170,9 @@ namespace Microsoft.Maui.Controls
 
 		internal abstract BindingBase Clone();
 
+		// Null preserves string.Format's default provider behavior when no culture is specified.
+		internal virtual CultureInfo StringFormatCulture => null;
+
 		internal virtual object GetSourceValue(object value, Type targetPropertyType)
 		{
 			// A converter returning Binding.DoNothing means "leave the target untouched" (#11740)
@@ -177,17 +182,20 @@ namespace Microsoft.Maui.Controls
 			if (value == null && TargetNullValue != null)
 				return TargetNullValue;
 
-			if (StringFormat != null && TryFormat(StringFormat, value, out var formatted))
+			if (StringFormat != null && TryFormat(StringFormat, value, StringFormatCulture, out var formatted))
 				return formatted;
 
 			return value;
 		}
 
 		internal static bool TryFormat(string format, object arg0, out string value)
+			=> TryFormat(format, arg0, null, out value);
+
+		internal static bool TryFormat(string format, object arg0, IFormatProvider provider, out string value)
 		{
 			try
 			{
-				value = string.Format(format, arg0);
+				value = string.Format(provider, format, arg0);
 				return true;
 			}
 			catch (FormatException)
@@ -199,10 +207,13 @@ namespace Microsoft.Maui.Controls
 		}
 
 		internal static bool TryFormat(string format, object[] args, out string value)
+			=> TryFormat(format, args, null, out value);
+
+		internal static bool TryFormat(string format, object[] args, IFormatProvider provider, out string value)
 		{
 			try
 			{
-				value = string.Format(format, args);
+				value = string.Format(provider, format, args);
 				return true;
 			}
 			catch (FormatException)

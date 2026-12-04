@@ -100,6 +100,104 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
+		[Theory]
+		[InlineData(false, false, false)]
+		[InlineData(false, false, true)]
+		[InlineData(false, true, false)]
+		[InlineData(false, true, true)]
+		[InlineData(true, false, false)]
+		[InlineData(true, false, true)]
+		[InlineData(true, true, false)]
+		[InlineData(true, true, true)]
+		public void SingleBindingStringFormatUsesExplicitConverterCulture(bool compiled, bool explicitCulture, bool useConverter)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			var originalUICulture = CultureInfo.CurrentUICulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+				var culture = explicitCulture ? CultureInfo.GetCultureInfo("de-DE") : null;
+				var converter = useConverter ? new NumberConverter() : null;
+				BindingBase binding;
+				if (compiled)
+				{
+					var typedBinding = new TypedBinding<NumberViewModel, double>(
+						vm => (vm.Number, true), null, null)
+					{
+						StringFormat = "{0:N1}",
+						Converter = converter
+					};
+					if (explicitCulture)
+						typedBinding.ConverterCulture = culture;
+					binding = typedBinding;
+				}
+				else
+				{
+					var classicBinding = new Binding(nameof(NumberViewModel.Number), converter: converter, stringFormat: "{0:N1}");
+					if (explicitCulture)
+						classicBinding.ConverterCulture = culture;
+					binding = classicBinding;
+				}
+
+				var bindable = new MockBindable { BindingContext = new NumberViewModel() };
+				bindable.SetBinding(MockBindable.TextProperty, binding);
+
+				Assert.Equal(explicitCulture ? "1.234,5" : "1,234.5", bindable.Text);
+				if (useConverter)
+					Assert.Equal(explicitCulture ? "de-DE" : "fr-FR", converter.Culture.Name);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+				CultureInfo.CurrentUICulture = originalUICulture;
+			}
+		}
+
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(false, true)]
+		[InlineData(true, false)]
+		[InlineData(true, true)]
+		public void MultiBindingStringFormatUsesExplicitConverterCulture(bool explicitCulture, bool useConverter)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			var originalUICulture = CultureInfo.CurrentUICulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fr-FR");
+				var converter = useConverter ? new MultiNumberConverter() : null;
+				var binding = new MultiBinding
+				{
+					Bindings =
+					{
+						new Binding(nameof(NumberViewModel.Number)),
+						new Binding(nameof(NumberViewModel.OtherNumber))
+					},
+					StringFormat = useConverter ? "{0:N1}" : "{0:N1}|{1:N2}",
+					Converter = converter
+				};
+				if (explicitCulture)
+					binding.ConverterCulture = CultureInfo.GetCultureInfo("de-DE");
+
+				var bindable = new MockBindable { BindingContext = new NumberViewModel() };
+				bindable.SetBinding(MockBindable.TextProperty, binding);
+
+				var expected = explicitCulture ? "1.234,5" : "1,234.5";
+				if (!useConverter)
+					expected += explicitCulture ? "|2,25" : "|2.25";
+				Assert.Equal(expected, bindable.Text);
+				if (useConverter)
+					Assert.Equal(explicitCulture ? "de-DE" : "fr-FR", converter.Culture.Name);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+				CultureInfo.CurrentUICulture = originalUICulture;
+			}
+		}
+
 		static TypedBinding<MockViewModel, string> CreateTypedBinding(CultureInfo culture = null)
 		{
 			var binding = new TypedBinding<MockViewModel, string>(
@@ -124,6 +222,39 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => culture.Name;
 
 			public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => culture.Name;
+		}
+
+		class NumberViewModel
+		{
+			public double Number => 1234.5;
+
+			public double OtherNumber => 2.25;
+		}
+
+		class NumberConverter : IValueConverter
+		{
+			public CultureInfo Culture { get; private set; }
+
+			public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+			{
+				Culture = culture;
+				return value;
+			}
+
+			public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+		}
+
+		class MultiNumberConverter : IMultiValueConverter
+		{
+			public CultureInfo Culture { get; private set; }
+
+			public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+			{
+				Culture = culture;
+				return values[0];
+			}
+
+			public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 		}
 	}
 }

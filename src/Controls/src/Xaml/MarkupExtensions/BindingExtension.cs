@@ -35,7 +35,7 @@ namespace Microsoft.Maui.Controls.Xaml
 		public object ConverterParameter { get; set; }
 
 		/// <summary>
-		/// Gets or sets the culture information used by the converter.
+		/// Gets or sets the culture information used by the converter and <see cref="StringFormat"/>.
 		/// </summary>
 		[TypeConverter(typeof(CultureInfoConverter))]
 		public CultureInfo ConverterCulture { get; set; }
