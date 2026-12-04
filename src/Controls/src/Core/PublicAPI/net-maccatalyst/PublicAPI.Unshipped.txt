@@ -1,4 +1,5 @@
 #nullable enable
 ~override Microsoft.Maui.Controls.Platform.Compatibility.ShellFlyoutContentRenderer.TraitCollectionDidChange(UIKit.UITraitCollection previousTraitCollection) -> void
+~Microsoft.Maui.Controls.Page.DisplayPromptAsync(string title, string message, string accept, string cancel, string placeholder, int maxLength, Microsoft.Maui.Keyboard keyboard, string initialValue, bool acceptOnKeyboardDone) -> System.Threading.Tasks.Task<string>
 ~static Microsoft.Maui.Controls.ResourceDictionary.CreateMergedDictionary<T>(Microsoft.Maui.Controls.ResourceDictionary mergeTarget) -> T
 override Microsoft.Maui.Controls.Handlers.Items2.ItemsViewController2<TItemsView>.ViewDidLayoutSubviews() -> void

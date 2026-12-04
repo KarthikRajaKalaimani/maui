@@ -62,6 +62,8 @@ namespace Microsoft.Maui.Controls.Internals
 		/// <summary>Gets the keyboard type for the input field.</summary>
 		public Keyboard Keyboard { get; }
 
+		internal bool AcceptOnKeyboardDone { get; set; }
+
 		/// <summary>Gets the task completion source for the user's input.</summary>
 		public TaskCompletionSource<string> Result { get; }
 

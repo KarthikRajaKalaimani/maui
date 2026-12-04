@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using OpenQA.Selenium.Appium.Android;
 using UITest.Appium;
 using UITest.Core;
 
@@ -23,35 +24,78 @@ public class Issue17867 : _IssuesUITest
 
 	[Test]
 	[Category(UITestCategories.DisplayAlert)]
-	public void KeyboardDoneSubmitsPrompt()
+	public void KeyboardDoneSubmitsWhenOptedIn()
 	{
-		OpenPrompt();
+		OpenPrompt("ShowPromptWithKeyboardAccept");
 
-		((AppiumApp)App).Driver.ExecuteScript("mobile: performEditorAction",
-			new Dictionary<string, object> { ["action"] = "done" });
+		PerformKeyboardDone();
 
 		AssertPromptAccepted();
 	}
 
 	[Test]
 	[Category(UITestCategories.DisplayAlert)]
-	public void EnterKeySubmitsPrompt()
+	public void EnterKeySubmitsWhenOptedIn()
 	{
-		OpenPrompt();
+		OpenPrompt("ShowPromptWithKeyboardAccept");
 
 		App.PressEnter();
 
 		AssertPromptAccepted();
 	}
 
-	void OpenPrompt()
+	[Test]
+	[Category(UITestCategories.DisplayAlert)]
+	public void NumpadEnterSubmitsWhenOptedIn()
 	{
-		App.WaitForElement("ShowPrompt");
-		App.Tap("ShowPrompt");
+		OpenPrompt("ShowPromptWithKeyboardAccept");
+
+		((AndroidDriver)((AppiumApp)App).Driver).PressKeyCode(160);
+
+		AssertPromptAccepted();
+	}
+
+	[Test]
+	[Category(UITestCategories.DisplayAlert)]
+	public void KeyboardDoneKeepsDefaultPromptOpen()
+	{
+		OpenPrompt("ShowPrompt");
+
+		PerformKeyboardDone();
+
+		Assert.That(App.WaitForKeyboardToHide(), Is.True);
+		App.WaitForElement(AppiumQuery.ByXPath("//android.widget.EditText"));
+		App.TapDisplayAlertButton("Cancel");
+		Assert.That(App.WaitForTextEqualToElement("PromptResult", "Cancelled"), Is.True);
+	}
+
+	[TestCase("ShowCancelOnlyPrompt")]
+	[TestCase("ShowEmptyAcceptPrompt")]
+	[Category(UITestCategories.DisplayAlert)]
+	public void KeyboardDoneDoesNotAcceptWhenAcceptButtonIsMissing(string buttonAutomationId)
+	{
+		OpenPrompt(buttonAutomationId);
+
+		PerformKeyboardDone();
+
+		Assert.That(App.WaitForKeyboardToHide(), Is.True);
+		App.WaitForElement(AppiumQuery.ByXPath("//android.widget.EditText"));
+		App.TapDisplayAlertButton("Cancel");
+		Assert.That(App.WaitForTextEqualToElement("PromptResult", "Cancelled"), Is.True);
+	}
+
+	void OpenPrompt(string buttonAutomationId)
+	{
+		App.WaitForElement(buttonAutomationId);
+		App.Tap(buttonAutomationId);
 		App.WaitForElement("Test");
 		Assert.That(App.WaitForKeyboardToShow(), Is.True);
 		App.WaitForElement(AppiumQuery.ByXPath("//android.widget.EditText")).SendKeys("123");
 	}
+
+	void PerformKeyboardDone() =>
+		((AppiumApp)App).Driver.ExecuteScript("mobile: performEditorAction",
+			new Dictionary<string, object> { ["action"] = "done" });
 
 	void AssertPromptAccepted()
 	{

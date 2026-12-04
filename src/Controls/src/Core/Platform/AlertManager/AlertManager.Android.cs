@@ -267,16 +267,31 @@ namespace Microsoft.Maui.Controls.Platform
 				alertDialog.SetButton((int)DialogButtonType.Negative, arguments.Cancel, (o, args) => arguments.SetResult(null));
 				alertDialog.SetCancelEvent((o, args) => { arguments.SetResult(null); });
 
-				editText.ImeOptions = global::Android.Views.InputMethods.ImeAction.Done;
-				editText.EditorAction += (o, args) =>
+				if (arguments.AcceptOnKeyboardDone && !string.IsNullOrEmpty(arguments.Accept))
 				{
-					var isDone = args.ActionId == global::Android.Views.InputMethods.ImeAction.Done;
-					var isEnterDown = args.Event?.KeyCode == Keycode.Enter && args.Event.Action == KeyEventActions.Down;
-					args.Handled = isDone || isEnterDown;
+					var imeAction = global::Android.Views.InputMethods.ImeAction.Done;
+					var imeActionMask = global::Android.Views.InputMethods.ImeAction.ImeMaskAction;
+					editText.ImeOptions = (editText.ImeOptions & ~imeActionMask) | imeAction;
 
-					if (args.Handled)
-						alertDialog.GetButton((int)DialogButtonType.Positive)?.PerformClick();
-				};
+					editText.EditorAction += (o, args) =>
+					{
+						var isDone = args.ActionId == imeAction && args.Event is null;
+						var isEnterDown = args.Event is
+						{
+							Action: KeyEventActions.Down,
+							KeyCode: Keycode.Enter or Keycode.NumpadEnter
+						};
+						var acceptButton = alertDialog.GetButton((int)DialogButtonType.Positive);
+
+						args.Handled = false;
+						if ((isDone || isEnterDown) &&
+							acceptButton is { Visibility: ViewStates.Visible, Enabled: true })
+						{
+							args.Handled = true;
+							acceptButton.PerformClick();
+						}
+					};
+				}
 
 				alertDialog.Window.SetSoftInputMode(SoftInput.StateVisible);
 				alertDialog.Show();

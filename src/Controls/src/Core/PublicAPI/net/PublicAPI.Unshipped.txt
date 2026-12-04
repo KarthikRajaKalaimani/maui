@@ -1,2 +1,3 @@
 #nullable enable
+~Microsoft.Maui.Controls.Page.DisplayPromptAsync(string title, string message, string accept, string cancel, string placeholder, int maxLength, Microsoft.Maui.Keyboard keyboard, string initialValue, bool acceptOnKeyboardDone) -> System.Threading.Tasks.Task<string>
 ~static Microsoft.Maui.Controls.ResourceDictionary.CreateMergedDictionary<T>(Microsoft.Maui.Controls.ResourceDictionary mergeTarget) -> T

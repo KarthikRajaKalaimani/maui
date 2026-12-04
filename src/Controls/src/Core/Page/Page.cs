@@ -452,8 +452,31 @@ namespace Microsoft.Maui.Controls
 		/// <param name="initialValue">A pre-defined response that will be displayed, and which can be edited by the user.</param>
 		/// <returns>A <see cref="Task"/> that displays a prompt display and returns the string value as entered by the user.</returns>
 		public Task<string> DisplayPromptAsync(string title, string message, string accept = "OK", string cancel = "Cancel", string placeholder = null, int maxLength = -1, Keyboard keyboard = default(Keyboard), string initialValue = "")
+			=> DisplayPromptAsyncCore(title, message, accept, cancel, placeholder, maxLength, keyboard, initialValue, false);
+
+		/// <summary>
+		/// Displays a prompt dialog with an option to accept it using the Android keyboard's Done or Enter action.
+		/// </summary>
+		/// <param name="title">The title of the prompt dialog.</param>
+		/// <param name="message">The body text of the prompt dialog.</param>
+		/// <param name="accept">Text to be displayed on the 'Accept' button.</param>
+		/// <param name="cancel">Text to be displayed on the 'Cancel' button.</param>
+		/// <param name="placeholder">The placeholder text to display in the prompt. Can be <see langword="null"/> when no placeholder is desired.</param>
+		/// <param name="maxLength">The maximum length of the user response.</param>
+		/// <param name="keyboard">The keyboard type to use for the user response.</param>
+		/// <param name="initialValue">A pre-defined response that will be displayed, and which can be edited by the user.</param>
+		/// <param name="acceptOnKeyboardDone">Whether the Android keyboard's Done or Enter action accepts the prompt when an accept button is displayed.</param>
+		/// <returns>A <see cref="Task"/> that displays a prompt display and returns the string value as entered by the user.</returns>
+		/// <remarks>The <paramref name="acceptOnKeyboardDone"/> option applies only to Android.</remarks>
+		public Task<string> DisplayPromptAsync(string title, string message, string accept, string cancel, string placeholder, int maxLength, Keyboard keyboard, string initialValue, bool acceptOnKeyboardDone)
+			=> DisplayPromptAsyncCore(title, message, accept, cancel, placeholder, maxLength, keyboard, initialValue, acceptOnKeyboardDone);
+
+		Task<string> DisplayPromptAsyncCore(string title, string message, string accept, string cancel, string placeholder, int maxLength, Keyboard keyboard, string initialValue, bool acceptOnKeyboardDone)
 		{
-			var args = new PromptArguments(title, message, accept, cancel, placeholder, maxLength, keyboard, initialValue);
+			var args = new PromptArguments(title, message, accept, cancel, placeholder, maxLength, keyboard, initialValue)
+			{
+				AcceptOnKeyboardDone = acceptOnKeyboardDone
+			};
 
 			var window = Window;
 			if (IsPlatformEnabled)

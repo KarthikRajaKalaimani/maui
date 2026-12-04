@@ -14,7 +14,7 @@ public class Issue17867 : ContentPage
 		var promptButton = new Button
 		{
 			AutomationId = "ShowPrompt",
-			Text = "Show prompt"
+			Text = "Show prompt (default keyboard behavior)"
 		};
 		promptButton.Clicked += async (_, _) =>
 		{
@@ -22,9 +22,42 @@ public class Issue17867 : ContentPage
 			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
 		};
 
+		var promptWithKeyboardAcceptButton = new Button
+		{
+			AutomationId = "ShowPromptWithKeyboardAccept",
+			Text = "Show prompt (keyboard accepts)"
+		};
+		promptWithKeyboardAcceptButton.Clicked += async (_, _) =>
+		{
+			var result = await DisplayPromptAsync("Test", "Test", "Ok", "Cancel", "Placeholder", 3, Keyboard.Numeric, "", acceptOnKeyboardDone: true);
+			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
+		};
+
+		var cancelOnlyPromptButton = new Button
+		{
+			AutomationId = "ShowCancelOnlyPrompt",
+			Text = "Show cancel-only prompt"
+		};
+		cancelOnlyPromptButton.Clicked += async (_, _) =>
+		{
+			var result = await DisplayPromptAsync("Test", "Test", null, "Cancel", "Placeholder", 3, Keyboard.Numeric, "", acceptOnKeyboardDone: true);
+			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
+		};
+
+		var emptyAcceptPromptButton = new Button
+		{
+			AutomationId = "ShowEmptyAcceptPrompt",
+			Text = "Show prompt with empty accept text"
+		};
+		emptyAcceptPromptButton.Clicked += async (_, _) =>
+		{
+			var result = await DisplayPromptAsync("Test", "Test", "", "Cancel", "Placeholder", 3, Keyboard.Numeric, "", acceptOnKeyboardDone: true);
+			resultLabel.Text = result is null ? "Cancelled" : $"Accepted: {result}";
+		};
+
 		Content = new VerticalStackLayout
 		{
-			Children = { promptButton, resultLabel }
+			Children = { promptButton, promptWithKeyboardAcceptButton, cancelOnlyPromptButton, emptyAcceptPromptButton, resultLabel }
 		};
 	}
 }
