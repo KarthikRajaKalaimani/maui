@@ -199,9 +199,10 @@ namespace Microsoft.Maui.Controls
 					{
 						var binding = _appliedBindings[i] = Bindings[i];
 						binding.RelativeSourceTargetOverride = targetObject as Element;
-						// Children format for the eventual target rather than the object proxy: a converter may pass their
-						// formatted string through unchanged, and a non-string target then parses it with CurrentCulture.
-						binding.StringFormatTargetTypeOverride = StringFormatTargetTypeOverride ?? targetProperty.ReturnType;
+						// Without a converter, children format for the eventual target rather than the object proxy, since the
+						// composited string may be parsed with CurrentCulture. A converter consumes the children's strings, so they
+						// keep their culture and GetSourceValue parses a passed-through string with it.
+						binding.StringFormatTargetTypeOverride = Converter is null ? StringFormatTargetTypeOverride ?? targetProperty.ReturnType : typeof(string);
 						var bp = _bpProxies[i] = BindableProperty.Create($"mb-proxy{i}", typeof(object), typeof(MultiBinding), null, bindingMode, propertyChanged: OnBindingChanged);
 						_proxyObject.SetBinding(bp, binding);
 					}
@@ -266,15 +267,75 @@ namespace Microsoft.Maui.Controls
 		{
 			var valuearray = value as object[];
 			if (valuearray != null && Converter != null)
-				value = Converter.Convert(valuearray, targetPropertyType, ConverterParameter, ConverterCulture);
+				value = ConvertPassThroughValue(Converter.Convert(valuearray, targetPropertyType, ConverterParameter, ConverterCulture), valuearray, targetPropertyType);
 
-			if (valuearray != null && Converter == null && StringFormat != null && BindingBase.TryFormat(StringFormat, valuearray, GetStringFormatCulture(targetPropertyType), out var formatted))
-				return formatted;
+			if (valuearray != null && Converter == null && StringFormat != null)
+			{
+				var culture = GetStringFormatCulture(targetPropertyType);
+				if (BindingBase.TryFormat(StringFormat, valuearray, culture, out var formatted))
+					return SetFormattedValueCulture(formatted, culture ?? GetCompositeCulture(valuearray));
+			}
 
 			if (ReferenceEquals(BindableProperty.UnsetValue, value))
 				return FallbackValue;
 
 			return base.GetSourceValue(value, targetPropertyType);
+		}
+
+		// A composite without its own culture carries its children's culture only when it is unambiguous:
+		// other formattable values were formatted with CurrentCulture.
+		CultureInfo GetCompositeCulture(object[] valuearray)
+		{
+			if (_appliedBindings is null)
+				return null;
+
+			CultureInfo compositeCulture = null;
+			for (var i = 0; i < valuearray.Length; i++)
+			{
+				var culture = i < _appliedBindings.Length ? _appliedBindings[i].GetFormattedValueCulture(valuearray[i]) : null;
+				if (culture is null)
+				{
+					if (valuearray[i] is IFormattable)
+						return null;
+				}
+				else if (compositeCulture is null)
+					compositeCulture = culture;
+				else if (!Equals(compositeCulture, culture))
+					return null;
+			}
+			return compositeCulture;
+		}
+
+		// A converter may return a child's culture-formatted string unchanged. Parse it with that culture, since
+		// BindingExpressionHelper.TryConvert would use CurrentCulture (e.g. de-DE "12,5" would become 125 in en-US).
+		object ConvertPassThroughValue(object value, object[] valuearray, Type targetPropertyType)
+		{
+			if (value is not string text || _appliedBindings is null)
+				return value;
+
+			CultureInfo culture = null;
+			for (var i = 0; i < Math.Min(valuearray.Length, _appliedBindings.Length) && culture is null; i++)
+				if (ReferenceEquals(valuearray[i], text))
+					culture = _appliedBindings[i].GetFormattedValueCulture(text);
+			if (culture is null)
+				return value;
+
+			var targetType = StringFormatTargetTypeOverride ?? targetPropertyType;
+			if (AcceptsFormattedString(targetType))
+				return SetFormattedValueCulture(text, culture);
+
+			targetType = Nullable.GetUnderlyingType(targetType) ?? targetType;
+			if (targetType.IsEnum || !typeof(IConvertible).IsAssignableFrom(targetType))
+				return value;
+
+			try
+			{
+				return Convert.ChangeType(text, targetType, culture);
+			}
+			catch (Exception ex) when (ex is FormatException || ex is InvalidCastException || ex is OverflowException)
+			{
+				return value;
+			}
 		}
 
 		internal override object GetTargetValue(object value, Type sourcePropertyType)

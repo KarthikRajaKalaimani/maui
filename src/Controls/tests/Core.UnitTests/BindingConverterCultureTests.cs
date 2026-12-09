@@ -199,6 +199,56 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 		}
 
 		[Theory]
+		[InlineData(0, false)]
+		[InlineData(0, true)]
+		[InlineData(1, false)]
+		[InlineData(1, true)]
+		[InlineData(2, false)]
+		[InlineData(2, true)]
+		[InlineData(3, false)]
+		[InlineData(3, true)]
+		public void StringFormatUsesConverterCultureForFormattedText(int bindingKind, bool explicitCulture)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var culture = explicitCulture ? CultureInfo.GetCultureInfo("de-DE") : null;
+				BindingBase binding = bindingKind switch
+				{
+					0 => new Binding(nameof(NumberViewModel.Number), stringFormat: "{0:N1}") { ConverterCulture = culture },
+					1 => new TypedBinding<NumberViewModel, double>(vm => (vm.Number, true), null, null)
+					{
+						StringFormat = "{0:N1}",
+						ConverterCulture = culture
+					},
+					2 => new MultiBinding
+					{
+						Bindings = { new Binding(nameof(NumberViewModel.Number)) },
+						StringFormat = "{0:N1}",
+						ConverterCulture = culture
+					},
+					_ => new MultiBinding
+					{
+						Bindings =
+						{
+							new Binding(nameof(NumberViewModel.Number), stringFormat: "{0:N1}") { ConverterCulture = culture }
+						},
+						StringFormat = "{0}"
+					}
+				};
+				var label = new Label { BindingContext = new NumberViewModel() };
+				label.SetBinding(Label.FormattedTextProperty, binding);
+
+				Assert.Equal(explicitCulture ? "1.234,5" : "1,234.5", label.FormattedText.ToString());
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Theory]
 		[InlineData(false)]
 		[InlineData(true)]
 		public void StringFormatWithConverterCultureDoesNotCorruptNonStringTarget(bool multiBinding)
@@ -289,8 +339,13 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
-		[Fact]
-		public void PassThroughMultiBindingConverterDoesNotCorruptNonStringTarget()
+		[Theory]
+		[InlineData(false, 0)]
+		[InlineData(false, 1)]
+		[InlineData(false, 2)]
+		[InlineData(true, 0)]
+		[InlineData(true, 1)]
+		public void PassThroughMultiBindingConverterDoesNotCorruptNonStringTarget(bool multiBinding, int depth)
 		{
 			var originalCulture = CultureInfo.CurrentCulture;
 			try
@@ -299,7 +354,7 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 				var label = new Label { BindingContext = new SizeViewModel() };
 				label.SetBinding(Label.FontSizeProperty, new MultiBinding
 				{
-					Bindings = { CreateNestedMultiBinding(false, 1) },
+					Bindings = { CreateNestedMultiBinding(multiBinding, depth) },
 					Converter = new PassThroughMultiValueConverter()
 				});
 
@@ -311,8 +366,11 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
-		[Fact]
-		public void PassThroughMultiBindingConverterFormatsStringTarget()
+		[Theory]
+		[InlineData(false, 0)]
+		[InlineData(false, 1)]
+		[InlineData(true, 1)]
+		public void PassThroughMultiBindingConverterFormatsStringTarget(bool multiBinding, int depth)
 		{
 			var originalCulture = CultureInfo.CurrentCulture;
 			try
@@ -321,11 +379,37 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 				var label = new Label { BindingContext = new SizeViewModel() };
 				label.SetBinding(Label.TextProperty, new MultiBinding
 				{
-					Bindings = { CreateNestedMultiBinding(false, 1) },
+					Bindings = { CreateNestedMultiBinding(multiBinding, depth) },
 					Converter = new PassThroughMultiValueConverter()
 				});
 
 				Assert.Equal("12,5", label.Text);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Theory]
+		[InlineData(false, 0)]
+		[InlineData(false, 1)]
+		[InlineData(true, 0)]
+		[InlineData(true, 1)]
+		public void MultiBindingConverterReceivesChildStringFormattedWithItsConverterCulture(bool multiBinding, int depth)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var label = new Label { BindingContext = new SizeViewModel { Size = 1234.5 } };
+				label.SetBinding(Label.FontSizeProperty, new MultiBinding
+				{
+					Bindings = { CreateNestedMultiBinding(multiBinding, depth, "{0:N1}") },
+					Converter = new GermanParsingMultiValueConverter()
+				});
+
+				Assert.Equal(1234.5, label.FontSize);
 			}
 			finally
 			{
@@ -362,25 +446,33 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			}
 		}
 
-		static MultiBinding CreateNestedMultiBinding(bool multiBinding, int depth)
+		static BindingBase CreateNestedMultiBinding(bool multiBinding, int depth, string stringFormat = "{0:F1}")
 		{
 			var culture = CultureInfo.GetCultureInfo("de-DE");
 			BindingBase binding = multiBinding
 				? new MultiBinding
 				{
 					Bindings = { new Binding(nameof(SizeViewModel.Size)) },
-					StringFormat = "{0:F1}",
+					StringFormat = stringFormat,
 					ConverterCulture = culture
 				}
-				: new Binding(nameof(SizeViewModel.Size), stringFormat: "{0:F1}") { ConverterCulture = culture };
+				: new Binding(nameof(SizeViewModel.Size), stringFormat: stringFormat) { ConverterCulture = culture };
 			for (var i = 0; i < depth; i++)
 				binding = new MultiBinding { Bindings = { binding }, StringFormat = "{0}" };
-			return (MultiBinding)binding;
+			return binding;
 		}
 
 		class SizeViewModel
 		{
 			public double Size { get; set; } = 12.5;
+		}
+
+		class GermanParsingMultiValueConverter : IMultiValueConverter
+		{
+			public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+				=> double.Parse((string)values[0], NumberStyles.Number, CultureInfo.GetCultureInfo("de-DE"));
+
+			public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 		}
 
 		class PassThroughMultiValueConverter : IMultiValueConverter
