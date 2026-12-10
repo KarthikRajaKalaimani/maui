@@ -52,8 +52,8 @@ namespace Microsoft.Maui.Controls
 		/// <remarks>
 		/// Used to format or composite the resulting bound value for display. Implementations follow standard <see cref="string.Format(string,object)" /> semantics.
 		/// An explicitly set converter culture is used for formatting when the target property accepts a <see cref="string"/> or is a <see cref="FormattedString"/>; otherwise, <see cref="CultureInfo.CurrentCulture"/> is used.
-		/// Children of a <see cref="MultiBinding"/> without a converter use its target type instead of the intermediate object property;
-		/// children of a <see cref="MultiBinding"/> with a converter keep their converter culture, and a formatted string the converter returns unchanged is parsed with that culture.
+		/// Children of a <see cref="MultiBinding"/> use its target type instead of the intermediate object property,
+		/// including when a converter is present, so numeric targets retain their existing formatting and conversion order.
 		/// </remarks>
 		public string StringFormat
 		{
@@ -184,20 +184,6 @@ namespace Microsoft.Maui.Controls
 		internal static bool AcceptsFormattedString(Type targetPropertyType)
 			=> targetPropertyType is null || targetPropertyType.IsAssignableFrom(typeof(string)) || targetPropertyType == typeof(FormattedString);
 
-		string _lastFormattedValue;
-		CultureInfo _lastFormattedCulture;
-
-		// Lets an enclosing MultiBinding parse a converter's pass-through of this value with the culture that formatted it.
-		internal CultureInfo GetFormattedValueCulture(object value)
-			=> value is string && ReferenceEquals(value, _lastFormattedValue) ? _lastFormattedCulture : null;
-
-		internal string SetFormattedValueCulture(string value, CultureInfo culture)
-		{
-			_lastFormattedValue = value;
-			_lastFormattedCulture = culture;
-			return value;
-		}
-
 		internal virtual object GetSourceValue(object value, Type targetPropertyType)
 		{
 			// A converter returning Binding.DoNothing means "leave the target untouched" (#11740)
@@ -209,7 +195,7 @@ namespace Microsoft.Maui.Controls
 
 			var culture = GetStringFormatCulture(targetPropertyType);
 			if (StringFormat != null && TryFormat(StringFormat, value, culture, out var formatted))
-				return SetFormattedValueCulture(formatted, culture);
+				return formatted;
 
 			return value;
 		}
