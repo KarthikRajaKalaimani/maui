@@ -40,7 +40,7 @@ namespace Microsoft.Maui.Controls
 		}
 
 		/// <summary>
-		/// Gets or sets the culture used by the <see cref="Converter"/> and for <see cref="BindingBase.StringFormat"/>.
+		/// Gets or sets the culture used by the <see cref="Converter"/> or, when no converter is set, for <see cref="BindingBase.StringFormat"/>.
 		/// </summary>
 		/// <remarks>If unset, the converter uses <see cref="CultureInfo.CurrentUICulture"/> and formatting uses <see cref="CultureInfo.CurrentCulture"/>.</remarks>
 		[TypeConverter(typeof(CultureInfoConverter))]
@@ -54,7 +54,7 @@ namespace Microsoft.Maui.Controls
 			}
 		}
 
-		internal override CultureInfo StringFormatCulture => _converterCulture;
+		internal override CultureInfo StringFormatCulture => Converter is null ? _converterCulture : null;
 
 		/// <summary>
 		/// Gets or sets an optional parameter to pass to the <see cref="Converter"/>.

@@ -109,7 +109,7 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 		[InlineData(true, false, true)]
 		[InlineData(true, true, false)]
 		[InlineData(true, true, true)]
-		public void SingleBindingStringFormatUsesExplicitConverterCulture(bool compiled, bool explicitCulture, bool useConverter)
+		public void SingleBindingStringFormatUsesExplicitConverterCultureOnlyWithoutConverter(bool compiled, bool explicitCulture, bool useConverter)
 		{
 			var originalCulture = CultureInfo.CurrentCulture;
 			var originalUICulture = CultureInfo.CurrentUICulture;
@@ -143,9 +143,60 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 				var bindable = new MockBindable { BindingContext = new NumberViewModel() };
 				bindable.SetBinding(MockBindable.TextProperty, binding);
 
-				Assert.Equal(explicitCulture ? "1.234,5" : "1,234.5", bindable.Text);
+				Assert.Equal(explicitCulture && !useConverter ? "1.234,5" : "1,234.5", bindable.Text);
 				if (useConverter)
 					Assert.Equal(explicitCulture ? "de-DE" : "fr-FR", converter.Culture.Name);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+				CultureInfo.CurrentUICulture = originalUICulture;
+			}
+		}
+
+		[Theory]
+		[InlineData(nameof(Binding))]
+		[InlineData(nameof(TypedBindingBase))]
+		[InlineData(nameof(MultiBinding))]
+		public void StringFormatAfterConversionKeepsCurrentCulture(string bindingType)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			var originalUICulture = CultureInfo.CurrentUICulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+				CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture;
+				var converterCulture = CultureInfo.GetCultureInfo("en-US");
+				var converter = new ParsingConverter();
+				var target = new MockBindable { BindingContext = new MockViewModel { Text = "1234.5" } };
+				const string format = "{0:N1}";
+				BindingBase binding = bindingType switch
+				{
+					nameof(Binding) => new Binding(nameof(MockViewModel.Text), BindingMode.OneWay, converter, stringFormat: format)
+					{
+						ConverterCulture = converterCulture
+					},
+					nameof(TypedBindingBase) => new TypedBinding<MockViewModel, string>(vm => (vm.Text, true), null, null)
+					{
+						Mode = BindingMode.OneWay,
+						Converter = converter,
+						ConverterCulture = converterCulture,
+						StringFormat = format
+					},
+					nameof(MultiBinding) => new MultiBinding
+					{
+						Mode = BindingMode.OneWay,
+						Converter = converter,
+						ConverterCulture = converterCulture,
+						StringFormat = format,
+						Bindings = { new Binding(nameof(MockViewModel.Text)) }
+					},
+					_ => throw new ArgumentOutOfRangeException(nameof(bindingType))
+				};
+
+				target.SetBinding(MockBindable.TextProperty, binding);
+
+				Assert.Equal("1.234,5", target.Text);
 			}
 			finally
 			{
@@ -159,7 +210,7 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 		[InlineData(false, true)]
 		[InlineData(true, false)]
 		[InlineData(true, true)]
-		public void MultiBindingStringFormatUsesExplicitConverterCulture(bool explicitCulture, bool useConverter)
+		public void MultiBindingStringFormatUsesExplicitConverterCultureOnlyWithoutConverter(bool explicitCulture, bool useConverter)
 		{
 			var originalCulture = CultureInfo.CurrentCulture;
 			var originalUICulture = CultureInfo.CurrentUICulture;
@@ -184,7 +235,7 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 				var bindable = new MockBindable { BindingContext = new NumberViewModel() };
 				bindable.SetBinding(MockBindable.TextProperty, binding);
 
-				var expected = explicitCulture ? "1.234,5" : "1,234.5";
+				var expected = explicitCulture && !useConverter ? "1.234,5" : "1,234.5";
 				if (!useConverter)
 					expected += explicitCulture ? "|2,25" : "|2.25";
 				Assert.Equal(expected, bindable.Text);
@@ -557,6 +608,19 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 			public double Number => 1234.5;
 
 			public double OtherNumber => 2.25;
+		}
+
+		class ParsingConverter : IValueConverter, IMultiValueConverter
+		{
+			public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+				=> double.Parse((string)value, culture);
+
+			public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+
+			public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+				=> Convert(values[0], targetType, parameter, culture);
+
+			public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 		}
 
 		class NumberConverter : IValueConverter
