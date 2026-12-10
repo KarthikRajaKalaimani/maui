@@ -132,8 +132,26 @@ internal partial class ItemFactory(ItemsView view) : IElementFactory
 							? object.Equals(selectableItemsView.SelectedItem, templateContext.Item)
 							: selectableItemsView.SelectedItems.Contains(templateContext.Item));
 
-					// Track selection as soon as the item is realized so deselection updates its visual state.
+					bool wasSelected = view.IsItemSelected;
 					view.IsItemSelected = isSelected;
+
+					if (container is not null && wasSelected && !isSelected &&
+						view.IsSet(VisualStateManager.VisualStateGroupsProperty) &&
+						VisualStateManager.GetVisualStateGroups(view) is { } groups)
+					{
+						// A missing state (e.g. Disabled) can leave a recycled view in Selected.
+						for (int i = 0; i < groups.Count; i++)
+						{
+							var group = groups[i];
+							if (group.GetState(VisualStateManager.CommonStates.Normal) is null)
+								continue;
+
+							if (group.CurrentState?.Name == VisualStateManager.CommonStates.Selected)
+								VisualStateManager.GoToState(view, VisualStateManager.CommonStates.Normal);
+
+							break;
+						}
+					}
 				}
 
 			}

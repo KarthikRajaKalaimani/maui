@@ -345,6 +345,67 @@ public class CollectionView2ReattachmentTests : ControlsHandlerTestBase
 		});
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task RecycledSelectedItemClearsHighlightWhenReboundToDisabledItem(bool hasDisabledState)
+	{
+		CollectionView2MemoryTests.SetupHandlers(this);
+		await InvokeOnMainThreadAsync(() =>
+		{
+			var collectionView = new CollectionView { SelectionMode = SelectionMode.Single, SelectedItem = true };
+			CreateHandler<CollectionViewHandler2>(collectionView);
+			var template = new DataTemplate(() =>
+			{
+				var label = new Label { BackgroundColor = Graphics.Colors.Transparent };
+				label.SetBinding(VisualElement.IsEnabledProperty, ".");
+				var states = new VisualStateGroup { Name = nameof(VisualStateManager.CommonStates) };
+				states.States.Add(new VisualState { Name = VisualStateManager.CommonStates.Normal });
+				states.States.Add(new VisualState
+				{
+					Name = VisualStateManager.CommonStates.Selected,
+					Setters = { new Setter { Property = VisualElement.BackgroundColorProperty, Value = Graphics.Colors.Red } }
+				});
+				if (hasDisabledState)
+				{
+					states.States.Add(new VisualState
+					{
+						Name = VisualStateManager.CommonStates.Disabled,
+						Setters = { new Setter { Property = VisualElement.BackgroundColorProperty, Value = Graphics.Colors.Gray } }
+					});
+				}
+
+				VisualStateManager.SetVisualStateGroups(label, new VisualStateGroupList { states });
+				return label;
+			});
+			var factory = new ItemFactory(collectionView);
+			try
+			{
+				var first = factory.GetElement(new Microsoft.UI.Xaml.ElementFactoryGetArgs
+				{
+					Data = new ItemTemplateContext2(template, true, collectionView)
+				});
+				var label = Assert.Single(collectionView.LogicalChildrenInternal.OfType<Label>());
+				Assert.True(label.IsEnabled);
+				Assert.Equal(Graphics.Colors.Red, label.BackgroundColor);
+
+				factory.RecycleElement(new Microsoft.UI.Xaml.ElementFactoryRecycleArgs { Element = first });
+				var second = factory.GetElement(new Microsoft.UI.Xaml.ElementFactoryGetArgs
+				{
+					Data = new ItemTemplateContext2(template, false, collectionView)
+				});
+				Assert.Same(first, second);
+				Assert.Same(label, Assert.Single(collectionView.LogicalChildrenInternal.OfType<Label>()));
+				Assert.False(label.IsEnabled);
+				Assert.Equal(hasDisabledState ? Graphics.Colors.Gray : Graphics.Colors.Transparent, label.BackgroundColor);
+			}
+			finally
+			{
+				factory.CleanUp();
+			}
+		});
+	}
+
 	static bool HasRenderedItem(CollectionView collectionView, string text) =>
 		collectionView.LogicalChildrenInternal.OfType<Label>().Any(label => label.Text == text && label.IsLoaded);
 }
