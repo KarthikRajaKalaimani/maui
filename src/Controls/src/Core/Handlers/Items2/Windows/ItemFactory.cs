@@ -132,10 +132,9 @@ internal partial class ItemFactory(ItemsView view) : IElementFactory
 							? object.Equals(selectableItemsView.SelectedItem, templateContext.Item)
 							: selectableItemsView.SelectedItems.Contains(templateContext.Item));
 
-					bool wasSelected = view.IsItemSelected;
 					view.IsItemSelected = isSelected;
 
-					if (container is not null && wasSelected && !isSelected &&
+					if (container is not null && !isSelected &&
 						view.IsSet(VisualStateManager.VisualStateGroupsProperty) &&
 						VisualStateManager.GetVisualStateGroups(view) is { } groups)
 					{

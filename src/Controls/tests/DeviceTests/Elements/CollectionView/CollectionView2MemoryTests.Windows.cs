@@ -346,9 +346,10 @@ public class CollectionView2ReattachmentTests : ControlsHandlerTestBase
 	}
 
 	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task RecycledSelectedItemClearsHighlightWhenReboundToDisabledItem(bool hasDisabledState)
+	[InlineData(false, false)]
+	[InlineData(true, false)]
+	[InlineData(false, true)]
+	public async Task RecycledSelectedItemClearsHighlightWhenReboundToDisabledItem(bool hasDisabledState, bool clearSelectionBeforeRecycling)
 	{
 		CollectionView2MemoryTests.SetupHandlers(this);
 		await InvokeOnMainThreadAsync(() =>
@@ -388,6 +389,15 @@ public class CollectionView2ReattachmentTests : ControlsHandlerTestBase
 				var label = Assert.Single(collectionView.LogicalChildrenInternal.OfType<Label>());
 				Assert.True(label.IsEnabled);
 				Assert.Equal(Graphics.Colors.Red, label.BackgroundColor);
+
+				if (clearSelectionBeforeRecycling)
+				{
+					label.IsEnabled = false;
+					collectionView.SelectedItem = null;
+					// This container is realized directly by the factory, outside the handler's visual tree.
+					label.IsItemSelected = false;
+					Assert.Equal(Graphics.Colors.Red, label.BackgroundColor);
+				}
 
 				factory.RecycleElement(new Microsoft.UI.Xaml.ElementFactoryRecycleArgs { Element = first });
 				var second = factory.GetElement(new Microsoft.UI.Xaml.ElementFactoryGetArgs
