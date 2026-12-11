@@ -16,6 +16,9 @@ namespace Microsoft.Maui
 		/// <summary>
 		/// Always pad so content doesn't go under the soft input/keyboard.
 		/// </summary>
+		/// <remarks>
+		/// On Android, this uses keyboard insets reported by the system without changing the window's soft input mode.
+		/// </remarks>
 		SoftInput = 1 << 0,
 
 		/// <summary>

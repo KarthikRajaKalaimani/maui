@@ -96,7 +96,8 @@ internal static class SafeAreaExtensions
 			var left = GetSafeAreaForEdge(GetSafeAreaRegionForEdge(0, layout), baseSafeArea.Left, 0, isKeyboardShowing, keyboardInsets);
 			var top = GetSafeAreaForEdge(GetSafeAreaRegionForEdge(1, layout), baseSafeArea.Top, 1, isKeyboardShowing, keyboardInsets);
 			var right = GetSafeAreaForEdge(GetSafeAreaRegionForEdge(2, layout), baseSafeArea.Right, 2, isKeyboardShowing, keyboardInsets);
-			var bottom = GetSafeAreaForEdge(GetSafeAreaRegionForEdge(3, layout), baseSafeArea.Bottom, 3, isKeyboardShowing, keyboardInsets);
+			var bottomRegion = GetSafeAreaRegionForEdge(3, layout);
+			var bottom = GetSafeAreaForEdge(bottomRegion, baseSafeArea.Bottom, 3, isKeyboardShowing, keyboardInsets);
 
 			var globalWindowInsetsListener = MauiWindowInsetListener.FindListenerForView(view);
 			bool hasTrackedViews = globalWindowInsetsListener?.HasTrackedView == true;
@@ -119,9 +120,11 @@ internal static class SafeAreaExtensions
 			}
 
 
+			// Preserve native panning unless the bottom edge requests keyboard padding.
 			// The root view's layout params are the attributes of the window hosting the view,
 			// which for a modal is its dialog window rather than the activity's
 			if (isKeyboardShowing &&
+				!SafeAreaEdges.IsSoftInput(bottomRegion) &&
 				(view.RootView?.LayoutParameters as WindowManagerLayoutParams ?? context.GetActivity()?.Window?.Attributes) is WindowManagerLayoutParams attr)
 			{
 				// When AdjustPan is set, the window pans instead of resizing
