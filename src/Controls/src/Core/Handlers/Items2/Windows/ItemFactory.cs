@@ -134,9 +134,33 @@ internal partial class ItemFactory(ItemsView view) : IElementFactory
 
 					view.IsItemSelected = isSelected;
 
-					if (container is not null && !isSelected &&
-						view.IsSet(VisualStateManager.VisualStateGroupsProperty) &&
-						VisualStateManager.GetVisualStateGroups(view) is { } groups)
+					var groups = VisualStateManager.GetVisualStateGroups(view);
+					if (isSelected)
+					{
+						bool hasDisabledStateInSelectedGroup = false;
+						if (!view.IsEnabled && groups is not null)
+						{
+							for (int i = 0; i < groups.Count; i++)
+							{
+								if (groups[i].GetState(VisualStateManager.CommonStates.Selected) is null)
+									continue;
+
+								hasDisabledStateInSelectedGroup =
+									groups[i].GetState(VisualStateManager.CommonStates.Disabled) is not null;
+								break;
+							}
+						}
+
+						// Selection takes precedence over focus. Fall back to Selected for disabled
+						// items only when their selected-state group has no Disabled state.
+						if (view.IsEnabled || !hasDisabledStateInSelectedGroup)
+						{
+							VisualStateManager.GoToState(view, VisualStateManager.CommonStates.Selected);
+						}
+					}
+
+					if (container is not null && !isSelected && groups is not null &&
+						view.IsSet(VisualStateManager.VisualStateGroupsProperty))
 					{
 						// A missing state (e.g. Disabled) can leave a recycled view in Selected.
 						for (int i = 0; i < groups.Count; i++)

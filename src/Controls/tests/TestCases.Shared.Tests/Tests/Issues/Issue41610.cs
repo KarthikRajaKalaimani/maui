@@ -20,12 +20,8 @@ public class Issue41610 : _IssuesUITest
 	{
 		this.IgnoreOnWindowsCV1("The regression is in the WinUI CollectionView2 item factory.");
 
-		WaitForVisibleRow(1);
-		App.Click("Issue41610ScrollToSelected");
+		ShowScenario("Issue41610BaselineScenario");
 
-		// A row can be realized before the scroll finishes. Wait for both rows to be on screen.
-		WaitForVisibleRow(InitiallySelectedRow);
-		WaitForVisibleRow(NextRow);
 		AssertRowBackground(InitiallySelectedRow, "Red");
 		AssertRowBackground(NextRow, "Transparent");
 
@@ -33,6 +29,39 @@ public class Issue41610 : _IssuesUITest
 
 		AssertRowBackground(NextRow, "Red");
 		AssertRowBackground(InitiallySelectedRow, "Transparent");
+	}
+
+	[Test]
+	[ShardedTestCategory(UITestCategories.CollectionView)]
+	public void SelectedDisabledRowUsesSelectedStateWhenDisabledStateIsMissing()
+	{
+		this.IgnoreOnWindowsCV1("The regression is in the WinUI CollectionView2 item factory.");
+
+		ShowScenario("Issue41610DisabledScenario");
+
+		AssertRowBackground(InitiallySelectedRow, "Red");
+		AssertRowBackground(NextRow, "Transparent");
+	}
+
+	[Test]
+	[ShardedTestCategory(UITestCategories.CollectionView)]
+	public void SelectedStateTakesPrecedenceOverUnfocusedStateInTheSameGroup()
+	{
+		this.IgnoreOnWindowsCV1("The regression is in the WinUI CollectionView2 item factory.");
+
+		ShowScenario("Issue41610UnfocusedScenario");
+
+		AssertRowBackground(InitiallySelectedRow, "Red");
+	}
+
+	void ShowScenario(string scenarioButton)
+	{
+		App.WaitForElement(scenarioButton);
+		App.Click(scenarioButton);
+		App.WaitForElement("Issue41610ScrollToSelected");
+		App.Click("Issue41610ScrollToSelected");
+		WaitForVisibleRow(InitiallySelectedRow);
+		WaitForVisibleRow(NextRow);
 	}
 
 	void WaitForVisibleRow(int row) =>

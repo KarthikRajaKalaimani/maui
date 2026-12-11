@@ -3,20 +3,55 @@ namespace Maui.Controls.Sample.Issues;
 [Issue(IssueTracker.Github, 41610, "CollectionView keeps the highlight on an initially selected off-screen item", PlatformAffected.UWP)]
 public class Issue41610 : ContentPage
 {
+	const int InitiallySelectedRow = 100;
+
 	public Issue41610()
 	{
-		var rows = Enumerable.Range(1, 100).Select(number => new Row(number)).ToArray();
+		var rows = Enumerable.Range(1, InitiallySelectedRow).Select(number => new Row(number)).ToArray();
+		Content = CreateScenarioContent(rows, bindIsEnabled: false, includeUnfocusedState: false);
+	}
+
+	void ShowScenario(bool bindIsEnabled, bool isSelectedRowEnabled, bool includeUnfocusedState)
+	{
+		var rows = Enumerable.Range(1, InitiallySelectedRow)
+			.Select(number => new Row(number, number != InitiallySelectedRow || isSelectedRowEnabled))
+			.ToArray();
+		Content = CreateScenarioContent(rows, bindIsEnabled, includeUnfocusedState);
+	}
+
+	VerticalStackLayout CreateScenarioContent(Row[] rows, bool bindIsEnabled, bool includeUnfocusedState)
+	{
 		var collectionView = new CollectionView
 		{
-			AutomationId = "Issue41610CollectionView",
-			// Keep the last row off-screen initially and leave room for its neighbor after scrolling.
+			AutomationId = "Issue41610ScenarioCollectionView",
 			HeightRequest = 180,
 			VerticalOptions = LayoutOptions.Start,
 			SelectionMode = SelectionMode.Single,
-			ItemTemplate = new DataTemplate(CreateItemView),
+			ItemTemplate = new DataTemplate(() => CreateItemView(bindIsEnabled, includeUnfocusedState)),
 			ItemsSource = rows,
 			SelectedItem = rows[^1]
 		};
+
+		var baselineScenarioButton = new Button
+		{
+			AutomationId = "Issue41610BaselineScenario",
+			Text = "Show baseline selected row"
+		};
+		baselineScenarioButton.Clicked += (_, _) => ShowScenario(bindIsEnabled: false, isSelectedRowEnabled: true, includeUnfocusedState: false);
+
+		var disabledScenarioButton = new Button
+		{
+			AutomationId = "Issue41610DisabledScenario",
+			Text = "Show disabled selected row"
+		};
+		disabledScenarioButton.Clicked += (_, _) => ShowScenario(bindIsEnabled: true, isSelectedRowEnabled: false, includeUnfocusedState: false);
+
+		var unfocusedScenarioButton = new Button
+		{
+			AutomationId = "Issue41610UnfocusedScenario",
+			Text = "Show selected row with Unfocused state"
+		};
+		unfocusedScenarioButton.Clicked += (_, _) => ShowScenario(bindIsEnabled: false, isSelectedRowEnabled: true, includeUnfocusedState: true);
 
 		var scrollButton = new Button
 		{
@@ -24,10 +59,14 @@ public class Issue41610 : ContentPage
 			Text = "Scroll to selected row"
 		};
 		scrollButton.Clicked += (_, _) => collectionView.ScrollTo(rows.Length - 1, position: ScrollToPosition.End, animate: false);
-		Content = new VerticalStackLayout { Children = { scrollButton, collectionView } };
+
+		return new VerticalStackLayout
+		{
+			Children = { baselineScenarioButton, disabledScenarioButton, unfocusedScenarioButton, scrollButton, collectionView }
+		};
 	}
 
-	static Grid CreateItemView()
+	static Grid CreateItemView(bool bindIsEnabled = false, bool includeUnfocusedState = false)
 	{
 		var label = new Label { VerticalTextAlignment = TextAlignment.Center };
 		label.SetBinding(AutomationIdProperty, new Binding(nameof(Row.Number), stringFormat: "Issue41610Row{0}"));
@@ -40,26 +79,33 @@ public class Issue41610 : ContentPage
 			Children = { label }
 		};
 
-		VisualStateManager.SetVisualStateGroups(grid, new VisualStateGroupList
+		if (bindIsEnabled)
 		{
-			new VisualStateGroup
-			{
-				Name = nameof(VisualStateManager.CommonStates),
-				States =
-				{
-					new VisualState
-					{
-						Name = VisualStateManager.CommonStates.Normal,
-						Setters = { new Setter { Property = BackgroundColorProperty, Value = Colors.Transparent } }
-					},
-					new VisualState
-					{
-						Name = VisualStateManager.CommonStates.Selected,
-						Setters = { new Setter { Property = BackgroundColorProperty, Value = Colors.Red } }
-					}
-				}
-			}
+			grid.SetBinding(IsEnabledProperty, nameof(Row.IsEnabled));
+		}
+
+		var commonStates = new VisualStateGroup { Name = nameof(VisualStateManager.CommonStates) };
+		commonStates.States.Add(new VisualState
+		{
+			Name = VisualStateManager.CommonStates.Normal,
+			Setters = { new Setter { Property = BackgroundColorProperty, Value = Colors.Transparent } }
 		});
+		commonStates.States.Add(new VisualState
+		{
+			Name = VisualStateManager.CommonStates.Selected,
+			Setters = { new Setter { Property = BackgroundColorProperty, Value = Colors.Red } }
+		});
+
+		if (includeUnfocusedState)
+		{
+			commonStates.States.Add(new VisualState
+			{
+				Name = VisualStateManager.CommonStates.Unfocused,
+				Setters = { new Setter { Property = BackgroundColorProperty, Value = Colors.Blue } }
+			});
+		}
+
+		VisualStateManager.SetVisualStateGroups(grid, new VisualStateGroupList { commonStates });
 
 		// Report the realized Grid's actual background, not the CollectionView's selection.
 		grid.BindingContextChanged += (_, _) => UpdateLabel();
@@ -83,11 +129,12 @@ public class Issue41610 : ContentPage
 
 			var color = grid.BackgroundColor;
 			var name = Colors.Red.Equals(color) ? "Red" :
+				Colors.Blue.Equals(color) ? "Blue" :
 				Colors.Transparent.Equals(color) ? "Transparent" :
 				color?.ToHex() ?? "Unset";
 			label.Text = $"Row {row.Number}: {name}";
 		}
 	}
 
-	sealed record Row(int Number);
+	sealed record Row(int Number, bool IsEnabled = true);
 }
