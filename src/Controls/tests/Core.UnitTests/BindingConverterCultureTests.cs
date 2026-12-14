@@ -396,7 +396,41 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 		[InlineData(false, 2)]
 		[InlineData(true, 0)]
 		[InlineData(true, 1)]
-		public void PassThroughMultiBindingConverterDoesNotCorruptNonStringTarget(bool multiBinding, int depth)
+		public void ParsingMultiBindingConverterReceivesLocalizedChildStringForNumericTarget(bool multiBinding, int depth)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+				var converter = new GermanParsingMultiValueConverter();
+				var label = new Label { BindingContext = new SizeViewModel() };
+				label.SetBinding(Label.FontSizeProperty, new MultiBinding
+				{
+					Bindings = { CreateNestedMultiBinding(multiBinding, depth) },
+					Converter = converter
+				});
+
+				Assert.Equal("12,5", converter.LastInput);
+				Assert.Equal(12.5, label.FontSize);
+
+				label.BindingContext = new SizeViewModel { Size = 13.5 };
+
+				Assert.Equal("13,5", converter.LastInput);
+				Assert.Equal(13.5, label.FontSize);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Theory]
+		[InlineData(false, 0)]
+		[InlineData(false, 1)]
+		[InlineData(false, 2)]
+		[InlineData(true, 0)]
+		[InlineData(true, 1)]
+		public void PassThroughMultiBindingConverterUsesCurrentCultureForNumericTarget(bool multiBinding, int depth)
 		{
 			var originalCulture = CultureInfo.CurrentCulture;
 			try
@@ -409,7 +443,7 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 					Converter = new PassThroughMultiValueConverter()
 				});
 
-				Assert.Equal(12.5, label.FontSize);
+				Assert.Equal(125, label.FontSize);
 			}
 			finally
 			{
@@ -440,11 +474,11 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 					StringFormat = outerFormat
 				});
 
-				Assert.Equal(12.5, label.FontSize);
+				Assert.Equal(125, label.FontSize);
 
 				label.BindingContext = new SizeViewModel { Size = 13.5 };
 
-				Assert.Equal(13.5, label.FontSize);
+				Assert.Equal(135, label.FontSize);
 			}
 			finally
 			{
@@ -559,8 +593,13 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 
 		class GermanParsingMultiValueConverter : IMultiValueConverter
 		{
+			public string LastInput { get; private set; }
+
 			public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-				=> double.Parse((string)values[0], NumberStyles.Number, CultureInfo.GetCultureInfo("de-DE"));
+			{
+				LastInput = (string)values[0];
+				return double.Parse(LastInput, NumberStyles.Number, CultureInfo.GetCultureInfo("de-DE"));
+			}
 
 			public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
 		}

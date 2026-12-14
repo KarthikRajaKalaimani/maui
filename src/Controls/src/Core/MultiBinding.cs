@@ -199,9 +199,11 @@ namespace Microsoft.Maui.Controls
 					{
 						var binding = _appliedBindings[i] = Bindings[i];
 						binding.RelativeSourceTargetOverride = targetObject as Element;
-						// Children format for the eventual target rather than the object proxy, since the
-						// converter result or composited string may be parsed with CurrentCulture.
-						binding.StringFormatTargetTypeOverride = StringFormatTargetTypeOverride ?? targetProperty.ReturnType;
+						// A converter consumes the localized child values; only propagate the final
+						// target type when the values are composited without a converter.
+						binding.StringFormatTargetTypeOverride = Converter is null
+							? StringFormatTargetTypeOverride ?? targetProperty.ReturnType
+							: typeof(object);
 						var bp = _bpProxies[i] = BindableProperty.Create($"mb-proxy{i}", typeof(object), typeof(MultiBinding), null, bindingMode, propertyChanged: OnBindingChanged);
 						_proxyObject.SetBinding(bp, binding);
 					}

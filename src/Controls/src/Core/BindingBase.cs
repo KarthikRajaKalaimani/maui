@@ -52,8 +52,8 @@ namespace Microsoft.Maui.Controls
 		/// <remarks>
 		/// Used to format or composite the resulting bound value for display. Implementations follow standard <see cref="string.Format(string,object)" /> semantics.
 		/// An explicitly set converter culture is used for formatting when no converter is set and the target property accepts a <see cref="string"/> or is a <see cref="FormattedString"/>; otherwise, <see cref="CultureInfo.CurrentCulture"/> is used.
-		/// Children of a <see cref="MultiBinding"/> use its target type instead of the intermediate object property,
-		/// including when a converter is present, so numeric targets retain their existing formatting and conversion order.
+		/// Children of a <see cref="MultiBinding"/> without a converter use its target type instead of the intermediate object property.
+		/// When a converter is present, children retain localized formatting for the converter's input.
 		/// </remarks>
 		public string StringFormat
 		{
