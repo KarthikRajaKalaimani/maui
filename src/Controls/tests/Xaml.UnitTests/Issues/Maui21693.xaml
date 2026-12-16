@@ -11,6 +11,7 @@
                              Dark="{StaticResource DarkTextColor}" />
             <AppThemeBinding x:Key="LiteralTextColor" Light="#000000" Dark="#FFFFFF" />
             <AppThemeBinding x:Key="ThemedOpacity" Light="0.5" Dark="0.8" />
+            <AppThemeBinding x:Key="ThemedFontSize" Light="14" Dark="20" />
         </ResourceDictionary>
     </ContentPage.Resources>
     <VerticalStackLayout>
@@ -19,6 +20,15 @@
         <Label x:Name="LiteralLabel" TextColor="{DynamicResource LiteralTextColor}" />
         <Label x:Name="DynamicOpacityLabel" Opacity="{DynamicResource ThemedOpacity}" />
         <Label x:Name="InlineOpacityLabel" Opacity="{AppThemeBinding Light=0.5, Dark=0.8}" />
+        <Label x:Name="DynamicFontSizeLabel" />
+        <Label x:Name="GradientLabel">
+            <Label.Background>
+                <LinearGradientBrush>
+                    <GradientStop Color="{DynamicResource LiteralTextColor}" Offset="0" />
+                    <GradientStop Color="Red" Offset="1" />
+                </LinearGradientBrush>
+            </Label.Background>
+        </Label>
         <Label x:Name="RemovedDictionaryLabel" />
     </VerticalStackLayout>
 </ContentPage>

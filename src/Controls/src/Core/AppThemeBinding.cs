@@ -136,7 +136,7 @@ namespace Microsoft.Maui.Controls
 				value = value.ConvertTo(
 					property.ReturnType,
 					() => property.DeclaringType.GetRuntimeProperty(property.PropertyName),
-					null,
+					new ConversionServiceProvider(target, property),
 					out var exception);
 				if (exception != null)
 				{
@@ -151,6 +151,14 @@ namespace Microsoft.Maui.Controls
 
 			BindingDiagnostics.SendBindingFailure(this, null, target, property, "AppThemeBinding", BindingExpression.CannotConvertTypeErrorMessage, value, property.ReturnType);
 			return false;
+		}
+
+		sealed class ConversionServiceProvider(BindableObject target, BindableProperty property) : IServiceProvider, IProvideValueTarget
+		{
+			object IProvideValueTarget.TargetObject => target;
+			object IProvideValueTarget.TargetProperty => property;
+
+			public object GetService(Type serviceType) => serviceType == typeof(IProvideValueTarget) ? this : null;
 		}
 
 		object _light;

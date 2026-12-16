@@ -24,6 +24,14 @@ namespace Microsoft.Maui.Controls.Internals
 			_resolver = resolver;
 		}
 
+		internal ResourcesChangedEventArgs(IEnumerable<string> keys, Func<string, object> resolver, IElementDefinition themeResourceScope)
+			: this(keys, resolver)
+		{
+			ThemeResourceScope = themeResourceScope;
+		}
+
+		internal IElementDefinition ThemeResourceScope { get; }
+
 		/// <summary>Creates a new <see cref="ResourcesChangedEventArgs"/> with the specified values.</summary>
 		/// <param name="values">The changed resource values.</param>
 		[Obsolete("Use the constructor with keys and resolver to avoid resolving lazy resources.")]

@@ -105,5 +105,55 @@ public partial class Maui21693 : ContentPage
 
 			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
 		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void PageScopedGradientStopFollowsTheme(XamlInflator inflator)
+		{
+			_app.UserAppTheme = AppTheme.Light;
+			var page = new Maui21693(inflator);
+			_app.LoadPage(page);
+			var stop = Assert.IsType<LinearGradientBrush>(page.GradientLabel.Background).GradientStops[0];
+
+			Assert.Equal(Colors.Black, stop.Color);
+			_app.UserAppTheme = AppTheme.Dark;
+			Assert.Equal(Colors.White, stop.Color);
+			_app.UserAppTheme = AppTheme.Light;
+			Assert.Equal(Colors.Black, stop.Color);
+		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void RemovedPlainOverrideRevealsThemedFallback(XamlInflator inflator)
+		{
+			_app.UserAppTheme = AppTheme.Light;
+			_app.Resources["RemovedThemeColor"] = new AppThemeBinding { Light = Colors.Black, Dark = Colors.White };
+			var page = new Maui21693(inflator);
+			var mergedDictionary = new ResourceDictionary { ["RemovedThemeColor"] = Colors.Blue };
+			page.Resources.MergedDictionaries.Add(mergedDictionary);
+			_app.LoadPage(page);
+			page.RemovedDictionaryLabel.SetDynamicResource(Label.TextColorProperty, "RemovedThemeColor");
+
+			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
+			page.Resources.MergedDictionaries.Remove(mergedDictionary);
+			_app.UserAppTheme = AppTheme.Dark;
+			Assert.Equal(Colors.White, page.RemovedDictionaryLabel.TextColor);
+			_app.UserAppTheme = AppTheme.Light;
+			Assert.Equal(Colors.Black, page.RemovedDictionaryLabel.TextColor);
+		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void DynamicResourceConvertsThemedFontSize(XamlInflator inflator)
+		{
+			_app.UserAppTheme = AppTheme.Light;
+			var page = new Maui21693(inflator);
+			_app.LoadPage(page);
+			page.DynamicFontSizeLabel.SetDynamicResource(Label.FontSizeProperty, "ThemedFontSize");
+
+			Assert.Equal(14d, page.DynamicFontSizeLabel.FontSize);
+			_app.UserAppTheme = AppTheme.Dark;
+			Assert.Equal(20d, page.DynamicFontSizeLabel.FontSize);
+		}
 	}
 }

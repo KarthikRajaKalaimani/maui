@@ -294,7 +294,7 @@ namespace Microsoft.Maui.Controls
 				OnRequestedThemeChangedPlatform(newTheme);
 #endif
 
-				OnParentResourcesChanged([new KeyValuePair<string, object>(AppThemeBinding.AppThemeResource, newTheme)]);
+				OnAppThemeResourcesChanged(newTheme);
 				_weakEventManager.HandleEvent(this, new AppThemeChangedEventArgs(newTheme), nameof(RequestedThemeChanged));
 			}
 			finally
