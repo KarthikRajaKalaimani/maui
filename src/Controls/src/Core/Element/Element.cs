@@ -61,6 +61,7 @@ namespace Microsoft.Maui.Controls
 		List<Action<object, ResourcesChangedEventArgs>> _changeHandlers;
 
 		Dictionary<BindableProperty, SetterSpecificityList<string>> _dynamicResources;
+		Dictionary<(BindableProperty Property, SetterSpecificity Specificity), AppThemeBinding> _dynamicThemeResources;
 
 		IEffectControlProvider _effectControlProvider;
 
@@ -813,6 +814,7 @@ namespace Microsoft.Maui.Controls
 			if (_dynamicResources == null || !_dynamicResources.TryGetValue(property, out var specificities))
 				return base.OnRemoveDynamicResource(property, specificity);
 
+			RemoveDynamicThemeResource(property, specificity);
 			specificities.Remove(specificity);
 
 			if (specificities.Count > 0)
@@ -972,6 +974,7 @@ namespace Microsoft.Maui.Controls
 		internal override void OnSetDynamicResource(BindableProperty property, string key, SetterSpecificity specificity)
 		{
 			base.OnSetDynamicResource(property, key, specificity);
+			RemoveDynamicThemeResource(property, specificity);
 			if (!DynamicResources.TryGetValue(property, out var specificities))
 				specificities = new SetterSpecificityList<string>(2);
 			specificities[specificity] = key;
@@ -1125,7 +1128,49 @@ namespace Microsoft.Maui.Controls
 		}
 
 		void OnResourceChanged(BindableProperty property, object value, SetterSpecificity specificity)
+		{
+			if (value is AppThemeBinding theme && theme.HasConstantValues && !property.ReturnType.IsInstanceOfType(theme))
+			{
+				if (_dynamicThemeResources is null)
+				{
+					_dynamicThemeResources = new();
+					((IElementDefinition)this).AddResourcesChangedListener(OnDynamicThemeChanged);
+				}
+
+				// Keep the dynamic resource registration and resolve the binding without attaching it to a target.
+				_dynamicThemeResources[(property, specificity)] = theme;
+				value = theme.GetValue(this);
+			}
+			else
+				RemoveDynamicThemeResource(property, specificity);
+
+			SetDynamicResourceValue(property, value, specificity);
+		}
+
+		void SetDynamicResourceValue(BindableProperty property, object value, SetterSpecificity specificity)
 			=> SetValueCore(property, value, SetValueFlags.ClearOneWayBindings | SetValueFlags.ClearTwoWayBindings, SetValuePrivateFlags.Default, specificity);
+
+		void RemoveDynamicThemeResource(BindableProperty property, SetterSpecificity specificity)
+		{
+			if (_dynamicThemeResources?.Remove((property, specificity)) == true && _dynamicThemeResources.Count == 0)
+			{
+				_dynamicThemeResources = null;
+				((IElementDefinition)this).RemoveResourcesChangedListener(OnDynamicThemeChanged);
+			}
+		}
+
+		void OnDynamicThemeChanged(object sender, ResourcesChangedEventArgs e)
+		{
+			if (_dynamicThemeResources is null || e.Keys?.Contains(AppThemeBinding.AppThemeResource) != true)
+				return;
+
+			// Property callbacks can change resource registrations while the theme is being applied.
+			foreach (var entry in _dynamicThemeResources.ToArray())
+			{
+				if (_dynamicThemeResources?.TryGetValue(entry.Key, out var current) == true && ReferenceEquals(entry.Value, current))
+					SetDynamicResourceValue(entry.Key.Property, current.GetValue(this), entry.Key.Specificity);
+			}
+		}
 
 		/// <summary>Raised whenever the element's starts to change.</summary>
 		public event EventHandler<ParentChangingEventArgs> ParentChanging;

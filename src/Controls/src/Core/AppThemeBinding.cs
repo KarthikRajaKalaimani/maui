@@ -112,7 +112,7 @@ namespace Microsoft.Maui.Controls
 
 		void SetValue(BindableObject target)
 		{
-			var value = GetValue();
+			var value = GetValue(target);
 			if (value is DynamicResource dynamicResource)
 				target.SetDynamicResource(_targetProperty, dynamicResource.Key, specificity);
 			else
@@ -153,17 +153,21 @@ namespace Microsoft.Maui.Controls
 
 		public object Default { get; set; }
 
+		internal bool HasConstantValues =>
+			IsConstant(Light) && IsConstant(Dark) && IsConstant(Default);
+
+		static bool IsConstant(object value) => value is not DynamicResource and not BindingBase;
+
 		// Ideally this will get reworked to not use `Application.Current` at all
 		// https://github.com/dotnet/maui/issues/8713
 		// But I'm going with a simple nudge for now so that we can get our 
 		// device tests back to a working state and address issues
 		// of the more crashing variety
-		object GetValue()
+		internal object GetValue(BindableObject target)
 		{
 			Application app;
 
-			if (_weakTarget?.TryGetTarget(out var target) == true &&
-				target is VisualElement ve &&
+			if (target is VisualElement ve &&
 				ve?.Window?.Parent is Application a)
 			{
 				app = a;
