@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls.Core.UnitTests;
 using Microsoft.Maui.Graphics;
@@ -42,11 +43,15 @@ public partial class Maui21693 : ContentPage
 			Assert.Equal(Colors.Black, page.FirstLabel.TextColor);
 			Assert.Equal(Colors.Black, page.SecondLabel.TextColor);
 			Assert.Equal(Colors.Black, page.LiteralLabel.TextColor);
+			Assert.Equal(page.InlineOpacityLabel.Opacity, page.DynamicOpacityLabel.Opacity);
+			Assert.Equal(0.5, page.DynamicOpacityLabel.Opacity);
 
 			_app.UserAppTheme = AppTheme.Dark;
 			Assert.Equal(Colors.White, page.FirstLabel.TextColor);
 			Assert.Equal(Colors.White, page.SecondLabel.TextColor);
 			Assert.Equal(Colors.White, page.LiteralLabel.TextColor);
+			Assert.Equal(page.InlineOpacityLabel.Opacity, page.DynamicOpacityLabel.Opacity);
+			Assert.Equal(0.8, page.DynamicOpacityLabel.Opacity);
 
 			page.FirstLabel.TextColor = Colors.Red;
 			page.Resources["ThemedTextColor"] = Colors.Blue;
@@ -55,6 +60,50 @@ public partial class Maui21693 : ContentPage
 			Assert.Equal(Colors.Red, page.FirstLabel.TextColor);
 			Assert.Equal(Colors.Blue, page.SecondLabel.TextColor);
 			Assert.Equal(Colors.Black, page.LiteralLabel.TextColor);
+		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void DynamicResourceConvertsNumericThemeValuesInvariantly(XamlInflator inflator)
+		{
+			var originalCulture = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+				_app.UserAppTheme = AppTheme.Light;
+				var page = new Maui21693(inflator);
+				_app.LoadPage(page);
+
+				Assert.Equal(0.5, page.InlineOpacityLabel.Opacity);
+				Assert.Equal(page.InlineOpacityLabel.Opacity, page.DynamicOpacityLabel.Opacity);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = originalCulture;
+			}
+		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void RemovedMergedThemeResourceUsesFallbackOnThemeChange(XamlInflator inflator)
+		{
+			_app.UserAppTheme = AppTheme.Light;
+			_app.Resources["RemovedThemeColor"] = Colors.Blue;
+			var page = new Maui21693(inflator);
+			var mergedDictionary = new ResourceDictionary
+			{
+				["RemovedThemeColor"] = new AppThemeBinding { Light = Colors.Black, Dark = Colors.White }
+			};
+			page.Resources.MergedDictionaries.Add(mergedDictionary);
+			_app.LoadPage(page);
+			page.RemovedDictionaryLabel.SetDynamicResource(Label.TextColorProperty, "RemovedThemeColor");
+
+			Assert.Equal(Colors.Black, page.RemovedDictionaryLabel.TextColor);
+
+			page.Resources.MergedDictionaries.Remove(mergedDictionary);
+			_app.UserAppTheme = AppTheme.Dark;
+
+			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
 		}
 	}
 }

@@ -1,7 +1,9 @@
 #nullable disable
 using System;
+using System.Reflection;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls.Internals;
+using Microsoft.Maui.Controls.Xaml;
 using Microsoft.Maui.Controls.Xaml.Diagnostics;
 
 namespace Microsoft.Maui.Controls
@@ -124,6 +126,31 @@ namespace Microsoft.Maui.Controls
 				}
 				target.SetValueCore(_targetProperty, value, Internals.SetValueFlags.ClearDynamicResource, BindableObject.SetValuePrivateFlags.Default | BindableObject.SetValuePrivateFlags.Converted, specificity);
 			}
+		}
+
+		internal bool TryConvertValue(BindableObject target, BindableProperty property, ref object value)
+		{
+			if (value is string)
+			{
+				var originalValue = value;
+				value = value.ConvertTo(
+					property.ReturnType,
+					() => property.DeclaringType.GetRuntimeProperty(property.PropertyName),
+					null,
+					out var exception);
+				if (exception != null)
+				{
+					value = originalValue;
+					BindingDiagnostics.SendBindingFailure(this, null, target, property, "AppThemeBinding", exception.Message, value, property.ReturnType);
+					return false;
+				}
+			}
+
+			if (BindingExpressionHelper.TryConvert(ref value, property, property.ReturnType, true))
+				return true;
+
+			BindingDiagnostics.SendBindingFailure(this, null, target, property, "AppThemeBinding", BindingExpression.CannotConvertTypeErrorMessage, value, property.ReturnType);
+			return false;
 		}
 
 		object _light;

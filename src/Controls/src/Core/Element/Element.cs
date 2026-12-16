@@ -1140,6 +1140,8 @@ namespace Microsoft.Maui.Controls
 				// Keep the dynamic resource registration and resolve the binding without attaching it to a target.
 				_dynamicThemeResources[(property, specificity)] = theme;
 				value = theme.GetValue(this);
+				if (!theme.TryConvertValue(this, property, ref value))
+					return;
 			}
 			else
 				RemoveDynamicThemeResource(property, specificity);
@@ -1167,8 +1169,18 @@ namespace Microsoft.Maui.Controls
 			// Property callbacks can change resource registrations while the theme is being applied.
 			foreach (var entry in _dynamicThemeResources.ToArray())
 			{
-				if (_dynamicThemeResources?.TryGetValue(entry.Key, out var current) == true && ReferenceEquals(entry.Value, current))
-					SetDynamicResourceValue(entry.Key.Property, current.GetValue(this), entry.Key.Specificity);
+				if (_dynamicThemeResources?.TryGetValue(entry.Key, out var current) != true || !ReferenceEquals(entry.Value, current))
+					continue;
+
+				if (_dynamicResources?.TryGetValue(entry.Key.Property, out var specificities) != true ||
+					specificities[entry.Key.Specificity] is not string key ||
+					!this.TryGetResource(key, out var resource))
+				{
+					RemoveDynamicThemeResource(entry.Key.Property, entry.Key.Specificity);
+					continue;
+				}
+
+				OnResourceChanged(entry.Key.Property, resource, entry.Key.Specificity);
 			}
 		}
 
