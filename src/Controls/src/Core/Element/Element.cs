@@ -785,7 +785,7 @@ namespace Microsoft.Maui.Controls
 			if (e == ResourcesChangedEventArgs.StyleSheets)
 				ApplyStyleSheets();
 			else if (e.ThemeResourceScope is { } scope)
-				OnResourcesChangedKeys(e.Keys, e.ResolveValue, this is IResourcesProvider ? this : scope);
+				OnParentResourcesChangedKeys(e.Keys, e.ResolveValue, this is IResourcesProvider ? this : scope);
 			else
 				OnParentResourcesChangedKeys(e.Keys, e.ResolveValue);
 		}
@@ -813,6 +813,11 @@ namespace Microsoft.Maui.Controls
 		internal virtual void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver)
 		{
 			OnResourcesChangedKeys(keys, resolver);
+		}
+
+		internal virtual void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver, IElementDefinition themeResourceScope)
+		{
+			OnResourcesChangedKeys(keys, resolver, themeResourceScope);
 		}
 
 		internal override bool OnRemoveDynamicResource(BindableProperty property, SetterSpecificity specificity)
@@ -849,7 +854,8 @@ namespace Microsoft.Maui.Controls
 			if (e == ResourcesChangedEventArgs.StyleSheets)
 				ApplyStyleSheets();
 			else
-				OnResourcesChangedKeys(e.Keys, e.ResolveValue);
+				OnResourcesChangedKeys(e.Keys, key =>
+					e.ResolveValue(key) ?? (this.TryGetResource(key, out var value) ? value : null));
 		}
 
 		internal void OnResourcesChanged(IEnumerable<KeyValuePair<string, object>> values)
@@ -925,10 +931,14 @@ namespace Microsoft.Maui.Controls
 		internal void OnResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver)
 			=> OnResourcesChangedKeys(keys, resolver, null);
 
-		void OnResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver, IElementDefinition themeResourceScope)
+		internal void OnResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver, IElementDefinition themeResourceScope)
 		{
 			if (keys == null)
 				return;
+
+			// Parent snapshots also carry the current theme when a detached view is reattached.
+			if (themeResourceScope == null && keys.Contains(AppThemeBinding.AppThemeResource))
+				themeResourceScope = this;
 
 			// Notify change handlers with keys + resolver (they can resolve on-demand)
 			if (_changeHandlers != null)
@@ -1161,35 +1171,20 @@ namespace Microsoft.Maui.Controls
 
 		void RefreshDynamicThemeResources(IElementDefinition scope)
 		{
-			// A plain override can disappear without a resource notification. Check all registrations,
-			// but only reapply those that resolve to or were previously using a theme binding.
-			List<(BindableProperty Property, SetterSpecificity Specificity, string Key)> registrations = null;
-			foreach (var entry in _dynamicResources)
-			{
-				var specificities = entry.Value;
-				for (var i = 0; i < specificities.Count; i++)
-				{
-					var key = specificities.GetValueAt(i);
-					if (key != AppThemeBinding.AppThemeResource)
-						(registrations ??= new()).Add((entry.Key, specificities.GetSpecificityAt(i), key));
-				}
-			}
-
-			if (registrations == null)
+			if (_dynamicThemeResources == null || _dynamicThemeResources.Count == 0)
 				return;
 
-			foreach (var (property, specificity, key) in registrations)
+			// Property callbacks can change registrations while the theme is being applied.
+			foreach (var (property, specificity) in _dynamicThemeResources.ToArray())
 			{
-				if (_dynamicResources?.TryGetValue(property, out var current) != true || current[specificity] != key)
+				if (_dynamicThemeResources?.Contains((property, specificity)) != true ||
+					_dynamicResources?.TryGetValue(property, out var current) != true ||
+					current[specificity] is not string key)
 					continue;
 
 				// Forwarded scopes cover brushes that receive resource changes without a Parent link.
 				if (scope.TryGetResource(key, out var resource))
-				{
-					if ((resource is AppThemeBinding theme && IsDynamicThemeResource(property, theme)) ||
-						_dynamicThemeResources?.Contains((property, specificity)) == true)
-						OnResourceChanged(property, resource, specificity);
-				}
+					OnResourceChanged(property, resource, specificity);
 				else
 					_dynamicThemeResources?.Remove((property, specificity));
 			}

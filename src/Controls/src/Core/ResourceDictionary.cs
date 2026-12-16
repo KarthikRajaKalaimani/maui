@@ -237,13 +237,20 @@ namespace Microsoft.Maui.Controls
 			// Collection has been cleared
 			if (e.Action == NotifyCollectionChangedAction.Reset)
 			{
+				var removedKeys = new HashSet<string>(StringComparer.Ordinal);
 				foreach (var dictionary in _collectionTrack)
+				{
+					removedKeys.UnionWith(dictionary.MergedResourcesKeys);
 					dictionary.ValuesChanged -= Item_ValuesChanged;
+				}
 
 				_collectionTrack.Clear();
+				if (removedKeys.Count > 0)
+					OnKeysChanged(removedKeys);
 				return;
 			}
 
+			var changedKeys = new HashSet<string>(StringComparer.Ordinal);
 			// New Items
 			if (e.NewItems != null)
 			{
@@ -252,7 +259,7 @@ namespace Microsoft.Maui.Controls
 					var rd = (ResourceDictionary)item;
 					_collectionTrack.Add(rd);
 					rd.ValuesChanged += Item_ValuesChanged;
-					OnKeysChanged(rd.MergedResourcesKeys);
+					changedKeys.UnionWith(rd.MergedResourcesKeys);
 				}
 			}
 
@@ -262,10 +269,13 @@ namespace Microsoft.Maui.Controls
 				foreach (var item in e.OldItems)
 				{
 					var rd = (ResourceDictionary)item;
+					changedKeys.UnionWith(rd.MergedResourcesKeys);
 					rd.ValuesChanged -= Item_ValuesChanged;
 					_collectionTrack.Remove(rd);
 				}
 			}
+			if (changedKeys.Count > 0)
+				OnKeysChanged(changedKeys);
 		}
 
 		void Item_ValuesChanged(object sender, ResourcesChangedEventArgs e)

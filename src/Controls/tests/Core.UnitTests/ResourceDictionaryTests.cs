@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Controls.Internals;
@@ -645,8 +647,7 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 		}
 
 		[Fact]
-		//this is to keep the alignment with resources removed from RD
-		public void RemovingMergedRDDoesntTriggersValueChanged()
+		public void RemovingMergedRDWithoutFallbackPreservesCurrentValue()
 		{
 			var rd = new ResourceDictionary
 			{
@@ -666,6 +667,75 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 
 			rd.MergedDictionaries.Clear();
 			Assert.Equal("Foo", label.Text);
+		}
+
+		[Theory]
+		[InlineData(NotifyCollectionChangedAction.Remove)]
+		[InlineData(NotifyCollectionChangedAction.Reset)]
+		[InlineData(NotifyCollectionChangedAction.Replace)]
+		public void RemovingMergedDictionaryRevealsFallbackWithoutResolvingUnusedResources(NotifyCollectionChangedAction action)
+		{
+			var factoryCalls = 0;
+			var nested = new ResourceDictionary { ["foo"] = "Override", ["hidden"] = "Override" };
+			nested.AddFactory("unused", () =>
+			{
+				factoryCalls++;
+				return new object();
+			}, shared: false);
+			var removed = new ResourceDictionary();
+			removed.MergedDictionaries.Add(nested);
+			var parent = new StackLayout { Resources = { ["foo"] = "Fallback" } };
+			var label = new Label
+			{
+				Resources = { ["hidden"] = "Local" },
+				Parent = parent
+			};
+			label.Resources.MergedDictionaries.Add(removed);
+			label.SetDynamicResource(Label.TextProperty, "foo");
+			label.SetDynamicResource(Label.ClassIdProperty, "hidden");
+			Assert.Equal("Override", label.Text);
+			Assert.Equal("Local", label.ClassId);
+
+			var changedKeys = new HashSet<string>();
+			((IResourceDictionary)label.Resources).ValuesChanged += (_, e) => changedKeys.UnionWith(e.Keys);
+			switch (action)
+			{
+				case NotifyCollectionChangedAction.Remove:
+					label.Resources.MergedDictionaries.Remove(removed);
+					break;
+				case NotifyCollectionChangedAction.Reset:
+					label.Resources.MergedDictionaries.Clear();
+					break;
+				case NotifyCollectionChangedAction.Replace:
+					((ObservableCollection<ResourceDictionary>)label.Resources.MergedDictionaries)[0] = new ResourceDictionary();
+					break;
+			}
+
+			Assert.Equal("Fallback", label.Text);
+			Assert.Equal("Local", label.ClassId);
+			Assert.Contains("foo", changedKeys);
+			Assert.Contains("unused", changedKeys);
+			Assert.Equal(0, factoryCalls);
+		}
+
+		[Fact]
+		public void ReplacingMergedDictionaryResolvesEachChangedKeyOnce()
+		{
+			var label = new Label();
+			label.Resources.MergedDictionaries.Add(new ResourceDictionary { ["foo"] = "Old" });
+			label.SetDynamicResource(Label.TextProperty, "foo");
+			var factoryCalls = 0;
+			var replacement = new ResourceDictionary();
+			replacement.AddFactory("foo", () =>
+			{
+				factoryCalls++;
+				return "New";
+			}, shared: false);
+
+			((ObservableCollection<ResourceDictionary>)label.Resources.MergedDictionaries)[0] = replacement;
+
+			Assert.Equal("New", label.Text);
+			Assert.Equal(1, factoryCalls);
 		}
 
 		[Fact]

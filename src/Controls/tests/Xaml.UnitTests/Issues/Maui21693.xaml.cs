@@ -101,6 +101,7 @@ public partial class Maui21693 : ContentPage
 			Assert.Equal(Colors.Black, page.RemovedDictionaryLabel.TextColor);
 
 			page.Resources.MergedDictionaries.Remove(mergedDictionary);
+			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
 			_app.UserAppTheme = AppTheme.Dark;
 
 			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
@@ -136,6 +137,7 @@ public partial class Maui21693 : ContentPage
 
 			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
 			page.Resources.MergedDictionaries.Remove(mergedDictionary);
+			Assert.Equal(Colors.Black, page.RemovedDictionaryLabel.TextColor);
 			_app.UserAppTheme = AppTheme.Dark;
 			Assert.Equal(Colors.White, page.RemovedDictionaryLabel.TextColor);
 			_app.UserAppTheme = AppTheme.Light;
@@ -154,6 +156,76 @@ public partial class Maui21693 : ContentPage
 			Assert.Equal(14d, page.DynamicFontSizeLabel.FontSize);
 			_app.UserAppTheme = AppTheme.Dark;
 			Assert.Equal(20d, page.DynamicFontSizeLabel.FontSize);
+		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void ReattachedViewRefreshesItsLocalThemeResource(XamlInflator inflator)
+		{
+			_app.UserAppTheme = AppTheme.Light;
+			var page = new Maui21693(inflator);
+			_app.LoadPage(page);
+			var layout = Assert.IsType<VerticalStackLayout>(page.Content);
+			var label = page.RemovedDictionaryLabel;
+			label.Resources["LocalThemeColor"] = new AppThemeBinding { Light = Colors.Black, Dark = Colors.White };
+			label.SetDynamicResource(Label.TextColorProperty, "LocalThemeColor");
+			Assert.Equal(Colors.Black, label.TextColor);
+
+			layout.Children.Remove(label);
+			_app.UserAppTheme = AppTheme.Dark;
+			Assert.Equal(Colors.Black, label.TextColor);
+			layout.Children.Add(label);
+
+			Assert.Equal(Colors.White, label.TextColor);
+			_app.UserAppTheme = AppTheme.Light;
+			Assert.Equal(Colors.Black, label.TextColor);
+		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void ParentThemeSnapshotPreservesDescendantResourceOverrides(XamlInflator inflator)
+		{
+			_app.UserAppTheme = AppTheme.Light;
+			var page = new Maui21693(inflator);
+			_app.LoadPage(page);
+			var child = new Label { Resources = { ["LiteralTextColor"] = Colors.Red } };
+			child.SetDynamicResource(Label.TextColorProperty, "LiteralTextColor");
+			var container = new VerticalStackLayout();
+			container.Children.Add(child);
+			var layout = Assert.IsType<VerticalStackLayout>(page.Content);
+
+			layout.Children.Add(container);
+
+			Assert.Equal(Colors.Red, child.TextColor);
+			layout.Children.Remove(container);
+			_app.UserAppTheme = AppTheme.Dark;
+			layout.Children.Add(container);
+			Assert.Equal(Colors.Red, child.TextColor);
+		}
+
+		[Theory]
+		[XamlInflatorData]
+		internal void ThemeChangeDoesNotResolvePlainNonSharedResources(XamlInflator inflator)
+		{
+			_app.UserAppTheme = AppTheme.Light;
+			var page = new Maui21693(inflator);
+			_app.LoadPage(page);
+			var factoryCalls = 0;
+			page.Resources.AddFactory("PlainColor", () =>
+			{
+				factoryCalls++;
+				return Colors.Blue;
+			}, shared: false);
+			page.RemovedDictionaryLabel.SetDynamicResource(Label.TextColorProperty, "PlainColor");
+			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
+			var initialCalls = factoryCalls;
+			Assert.True(initialCalls > 0);
+
+			_app.UserAppTheme = AppTheme.Dark;
+			_app.UserAppTheme = AppTheme.Light;
+
+			Assert.Equal(initialCalls, factoryCalls);
+			Assert.Equal(Colors.Blue, page.RemovedDictionaryLabel.TextColor);
 		}
 	}
 }

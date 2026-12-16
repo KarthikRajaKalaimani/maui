@@ -1704,13 +1704,16 @@ namespace Microsoft.Maui.Controls
 		}
 
 		internal override void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver)
+			=> OnParentResourcesChangedKeys(keys, resolver, null);
+
+		internal override void OnParentResourcesChangedKeys(IEnumerable<string> keys, Func<string, object> resolver, IElementDefinition themeResourceScope)
 		{
 			if (keys == null)
 				return;
 
 			if (!((IResourcesProvider)this).IsResourcesCreated || Resources.Count == 0)
 			{
-				base.OnParentResourcesChangedKeys(keys, resolver);
+				base.OnParentResourcesChangedKeys(keys, resolver, themeResourceScope);
 				return;
 			}
 
@@ -1754,7 +1757,7 @@ namespace Microsoft.Maui.Controls
 				OnResourcesChanged(mergedStyleClasses);
 
 			if (filteredKeys.Count != 0)
-				OnResourcesChangedKeys(filteredKeys, resolver);
+				OnResourcesChangedKeys(filteredKeys, resolver, themeResourceScope);
 		}
 
 		internal void UnmockBounds() => _mockX = _mockY = _mockWidth = _mockHeight = -1;

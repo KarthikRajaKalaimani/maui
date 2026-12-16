@@ -57,6 +57,12 @@ internal sealed class LazyResource
 | First access | Invoke factory, cache result, return | Invoke factory, return |
 | Subsequent | Return cached | Invoke factory, return |
 
+Removing, replacing, or clearing merged dictionaries notifies consumers of the
+removed keys without resolving their values. Dynamic resources can then use an
+available fallback; if no fallback exists, the current property value is retained.
+Theme changes only re-resolve dynamic resources already using an `AppThemeBinding`,
+so unrelated non-shared factories are not invoked.
+
 ## Source Generator Integration
 
 **SourceGen-only for now**: XamlC support would add significant complexity. Runtime inflator support is feasible (existing PR) but not in scope for initial implementation.
