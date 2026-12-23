@@ -2166,6 +2166,16 @@ namespace Microsoft.Maui.Controls
 		public Size DesiredSize { get; protected set; }
 
 		/// <summary>
+		/// Occurs during layout measurement after <see cref="DesiredSize"/> changes.
+		/// </summary>
+		/// <remarks>
+		/// The desired size is not the final arranged size. Use <see cref="SizeChanged"/> to observe
+		/// changes to the arranged size. Changing layout properties in this event may still trigger
+		/// another layout pass.
+		/// </remarks>
+		public event EventHandler? MeasureUpdated;
+
+		/// <summary>
 		/// Positions child objects and determines a size for an element.
 		/// </summary>
 		/// <param name="bounds">The final size that the parent computes for the child in layout, provided as a <see cref="Rect"/> value.</param>
@@ -2241,7 +2251,11 @@ namespace Microsoft.Maui.Controls
 		Size IView.Measure(double widthConstraint, double heightConstraint)
 		{
 			using var _ = DiagnosticInstrumentation.StartLayoutMeasure(this);
+			var previousSize = DesiredSize;
 			DesiredSize = MeasureOverride(widthConstraint, heightConstraint);
+			if (MeasureUpdated is { } measureUpdated && DesiredSize != previousSize)
+				measureUpdated(this, EventArgs.Empty);
+
 			return DesiredSize;
 		}
 

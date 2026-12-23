@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Data.Common;
 using System.Threading.Tasks;
 using Microsoft.Maui.Controls.Hosting;
@@ -6,6 +7,7 @@ using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Handlers;
 using Microsoft.Maui.Hosting;
+using Microsoft.Maui.Layouts;
 using Microsoft.Maui.Platform;
 using Microsoft.Maui.Primitives;
 using Xunit;
@@ -15,6 +17,46 @@ namespace Microsoft.Maui.Controls.Core.UnitTests
 {
 	public class VisualElementTests
 	{
+		[Fact]
+		public void MeasureUpdatedLetsLaterSiblingUseDesiredSizeInSameMeasure()
+		{
+			var source = new MeasuredView { WidthRequest = 240 };
+			var target = new MeasuredView { WidthRequest = 48, HorizontalOptions = LayoutOptions.Start };
+			var stack = new VerticalStackLayout { Children = { source, target } };
+			var manager = new VerticalStackLayoutManager(stack);
+			source.MeasureUpdated += (_, _) => target.WidthRequest = source.DesiredSize.Width / 2;
+
+			var desiredSize = manager.Measure(300, 100);
+			manager.ArrangeChildren(new Rect(Point.Zero, desiredSize));
+
+			Assert.Equal(120, target.Width);
+		}
+
+		[Fact]
+		public void MeasureUpdatedReportsDesiredSizeChangesBeforeSizeChanged()
+		{
+			var element = new MeasuredView();
+			var notifications = new List<(string Event, double Width)>();
+			element.MeasureUpdated += (_, _) => notifications.Add(("Measure", element.DesiredSize.Width));
+			element.SizeChanged += (_, _) => notifications.Add(("Arrange", element.Width));
+
+			((IView)element).Measure(80, 100);
+			((IView)element).Measure(80, 100);
+			((IView)element).Measure(60, 100);
+
+			Assert.Equal(new[] { ("Measure", 80d), ("Measure", 60d) }, notifications);
+
+			element.Arrange(new Rect(0, 0, 50, 20));
+
+			Assert.Equal(new[] { ("Measure", 80d), ("Measure", 60d), ("Arrange", 50d) }, notifications);
+		}
+
+		sealed class MeasuredView : View
+		{
+			protected override Size MeasureOverride(double widthConstraint, double heightConstraint) =>
+				new(Math.Min(WidthRequest >= 0 ? WidthRequest : 100, widthConstraint), 20);
+		}
+
 		[Fact("If WidthRequest has been set and is reset to -1, the Core Width should return to being Unset")]
 		public void SettingWidthRequestToNegativeOneShouldResetWidth()
 		{
