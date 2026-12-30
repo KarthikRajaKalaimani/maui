@@ -18,6 +18,9 @@ public partial class DatePickerTests : ControlsHandlerTestBase
 			builder.ConfigureMauiHandlers(handlers =>
 			{
 				handlers.AddHandler<DatePicker, DatePickerHandler>();
+#if MACCATALYST
+				handlers.AddHandler<TimePicker, TimePickerHandler>();
+#endif
 			});
 		});
 	}
