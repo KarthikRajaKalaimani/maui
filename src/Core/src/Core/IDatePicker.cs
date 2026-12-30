@@ -15,7 +15,7 @@ public interface IDatePicker : IView, ITextStyle
 	/// </value>
 	/// <remarks>
 	/// Setting this property programmatically opens or closes the dropdown on supported platforms.
-	/// The default Mac Catalyst picker does not support opening or closing its calendar programmatically.
+	/// On Mac Catalyst, the default date button presents a native calendar in a popover.
 	/// Controls may also update this property when the dropdown is opened or closed through user interaction.
 	/// </remarks>
 #if NETSTANDARD2_0

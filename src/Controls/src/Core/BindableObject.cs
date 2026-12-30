@@ -865,29 +865,8 @@ namespace Microsoft.Maui.Controls
 				}
 
 				context.Attributes &= ~BindableContextAttributes.IsBeingSet;
-#if MACCATALYST
-				if ((context.Attributes & BindableContextAttributes.NotifyWhenSetSettles) != 0)
-				{
-					context.Attributes &= ~BindableContextAttributes.NotifyWhenSetSettles;
-					OnPropertySetSettled(property);
-				}
-#endif
 			}
 		}
-
-#if MACCATALYST
-		private protected void NotifyWhenPropertySetSettles(BindableProperty property)
-		{
-			if (GetContext(property) is { } context && (context.Attributes & BindableContextAttributes.IsBeingSet) != 0)
-				context.Attributes |= BindableContextAttributes.NotifyWhenSetSettles;
-			else
-				OnPropertySetSettled(property);
-		}
-
-		private protected virtual void OnPropertySetSettled(BindableProperty property)
-		{
-		}
-#endif
 
 		void SetValueActual(BindableProperty property, BindablePropertyContext context, object value, object requestedValue, bool currentlyApplying, SetValueFlags attributes, SetterSpecificity specificity, bool silent, bool fromBinding, BindingWriteBack writeBack)
 		{
@@ -1228,9 +1207,6 @@ namespace Microsoft.Maui.Controls
 			IsDynamicResource = 1 << 2,
 			IsSetFromStyle = 1 << 3,
 			IsDefaultValueCreated = 1 << 5,
-#if MACCATALYST
-			NotifyWhenSetSettles = 1 << 6,
-#endif
 		}
 
 		internal sealed class BindablePropertyContext

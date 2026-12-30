@@ -58,6 +58,9 @@ namespace Microsoft.Maui.Controls
 		/// <summary>Bindable property for <see cref="IsOpen"/>.</summary>
 		public static readonly BindableProperty IsOpenProperty =
 			BindableProperty.Create(nameof(IDatePicker.IsOpen), typeof(bool), typeof(DatePicker), default, BindingMode.TwoWay,
+#if MACCATALYST
+				coerceValue: static (bindable, value) => ((DatePicker)bindable).CoerceCalendarOpen((bool)value),
+#endif
 				propertyChanged: OnIsOpenPropertyChanged);
 
 		readonly Lazy<PlatformConfigurationRegistry<DatePicker>> _platformConfigurationRegistry;
@@ -208,17 +211,47 @@ namespace Microsoft.Maui.Controls
 		}
 
 #if MACCATALYST
-		bool _lastNotifiedIsOpen;
-#else
-		readonly Queue<Action> _pendingIsOpenActions = new Queue<Action>();
+		bool _openCalendarOnLoaded;
+
+		bool CoerceCalendarOpen(bool open)
+		{
+			if (_openCalendarOnLoaded)
+			{
+				_openCalendarOnLoaded = false;
+				Loaded -= OpenCalendarOnLoaded;
+			}
+
+			if (Handler is DatePickerHandler handler && handler.UsesCalendarPopover &&
+				(!open || handler.PlatformView.Window is not null))
+			{
+				handler.SetCalendarPresentation(this, open);
+				return handler.IsCalendarPresented;
+			}
+
+			if (open && (Handler is null || Handler is DatePickerHandler { UsesCalendarPopover: true }))
+			{
+				_openCalendarOnLoaded = true;
+				Loaded += OpenCalendarOnLoaded;
+				return false;
+			}
+
+			return open;
+		}
+
+		void OpenCalendarOnLoaded(object sender, EventArgs e)
+		{
+			Dispatcher.Dispatch(() =>
+			{
+				if (_openCalendarOnLoaded)
+					SetValue(IsOpenProperty, true, GetContext(IsOpenProperty)?.Values.GetSpecificity() ?? SetterSpecificity.ManualValueSetter);
+			});
+		}
 #endif
+
+		readonly Queue<Action> _pendingIsOpenActions = new Queue<Action>();
 
 		void OnIsOpenPropertyChanged(bool oldValue, bool newValue)
 		{
-#if MACCATALYST
-			// Let the handler reject unsupported requests before raising an event.
-			NotifyWhenPropertySetSettles(IsOpenProperty);
-#else
 			if (Handler?.VirtualView is DatePicker)
 			{
 				HandleIsOpenChanged();
@@ -227,32 +260,18 @@ namespace Microsoft.Maui.Controls
 			{
 				_pendingIsOpenActions.Enqueue(HandleIsOpenChanged);
 			}
-#endif
 		}
-
-#if MACCATALYST
-		private protected override void OnPropertySetSettled(BindableProperty property)
-		{
-			base.OnPropertySetSettled(property);
-			if (property == IsOpenProperty)
-				HandleIsOpenChanged();
-		}
-#endif
 
 		protected override void OnHandlerChanged()
 		{
 			base.OnHandlerChanged();
 
-#if MACCATALYST
-			HandleIsOpenChanged();
-#else
 			// Process any pending actions when handler becomes available
 			while (_pendingIsOpenActions.Count > 0 && Handler != null)
 			{
 				var action = _pendingIsOpenActions.Dequeue();
 				action.Invoke();
 			}
-#endif
 		}
 
 		void HandleIsOpenChanged()
@@ -260,12 +279,6 @@ namespace Microsoft.Maui.Controls
 			if (Handler?.VirtualView is not DatePicker datePicker)
 				return;
 
-#if MACCATALYST
-			if (_lastNotifiedIsOpen == datePicker.IsOpen)
-				return;
-
-			_lastNotifiedIsOpen = datePicker.IsOpen;
-#endif
 			if (datePicker.IsOpen)
 				datePicker.Opened?.Invoke(datePicker, DatePickerOpenedEventArgs.Empty);
 			else

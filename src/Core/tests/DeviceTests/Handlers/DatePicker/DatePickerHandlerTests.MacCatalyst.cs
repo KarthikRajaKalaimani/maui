@@ -1,7 +1,5 @@
 #if MACCATALYST
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 using Foundation;
 using Microsoft.Maui.Graphics;
@@ -24,8 +22,8 @@ namespace Microsoft.Maui.DeviceTests
 			Assert.Same(DatePickerHandler.CommandMapper, handler._commandMapper);
 		}
 
-		[Fact(DisplayName = "Focus Does Not Open the Stock DatePicker")]
-		public async Task FocusDoesNotOpenStockDatePicker()
+		[Fact(DisplayName = "Focus Reuses the Presented Calendar")]
+		public async Task FocusReusesPresentedCalendar()
 		{
 			var datePicker = new DatePickerStub
 			{
@@ -34,15 +32,24 @@ namespace Microsoft.Maui.DeviceTests
 				Height = 44
 			};
 
-			await AttachAndRun<DatePickerHandler>(datePicker, handler =>
+			await AttachAndRun<DatePickerHandler>(datePicker, async handler =>
 			{
 				datePicker.IsFocused = true;
 
-				Assert.False(handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest()));
-				Assert.False(handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest()));
+				Assert.True(handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest()));
+				var controller = handler.PlatformView.Window!.RootViewController!.PresentedViewController;
+				Assert.Equal(UIModalPresentationStyle.Popover, controller?.ModalPresentationStyle);
+				await AssertEventually(() => datePicker.IsOpen);
+
+				Assert.True(handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest()));
+				Assert.Same(controller, handler.PlatformView.Window.RootViewController.PresentedViewController);
+				Assert.True(datePicker.IsFocused);
+				Assert.True(datePicker.IsOpen);
+
+				handler.Invoke(nameof(IView.Unfocus), null);
+				await AssertEventually(() => controller!.PresentingViewController is null);
 				Assert.False(datePicker.IsFocused);
 				Assert.False(datePicker.IsOpen);
-				return Task.CompletedTask;
 			});
 		}
 
@@ -152,29 +159,13 @@ namespace Microsoft.Maui.DeviceTests
 			});
 		}
 
-		static async Task AssertTextColor(UIView platformView, Color expected)
+		static Task AssertTextColor(UIView platformView, Color expected)
 		{
-			await AssertEventually(
-				() => GetTextFields(platformView).Any() && GetTextFields(platformView).All(textField => expected.Equals(textField.TextColor?.ToColor())),
+			var button = Assert.Single(platformView.Subviews, view => view is UIButton);
+			var dateButton = Assert.IsType<UIButton>(button);
+			return AssertEventually(
+				() => expected.Equals(dateButton.TitleColor(UIControlState.Normal)?.ToColor()),
 				message: $"DatePicker text was not drawn with {expected}.");
-		}
-
-		static IEnumerable<UITextField> GetTextFields(UIView view)
-		{
-			foreach (var subview in view.Subviews)
-			{
-				if (subview is UITextField textField)
-				{
-					yield return textField;
-				}
-				else
-				{
-					foreach (var nested in GetTextFields(subview))
-					{
-						yield return nested;
-					}
-				}
-			}
 		}
 
 		class NonFocusableDatePicker : UIDatePicker

@@ -1,19 +1,16 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using CoreGraphics;
 using Foundation;
 using Microsoft.Maui.Graphics;
 using UIKit;
-using RectangleF = CoreGraphics.CGRect;
 
 namespace Microsoft.Maui.Handlers
 {
 	public partial class DatePickerHandler : ViewHandler<IDatePicker, UIDatePicker>
 	{
-		static readonly NSString WindowDidCloseNotification = new("NSWindowDidCloseNotification");
-
 		readonly UIDatePickerProxy _proxy = new();
-		NSObject? _windowCloseObserver;
-		bool _isDatePickerOpen;
+		CatalystPickerPopover? _popover;
 
 		static DatePickerHandler()
 		{
@@ -30,7 +27,7 @@ namespace Microsoft.Maui.Handlers
 
 		protected override UIDatePicker CreatePlatformView()
 		{
-			return new UIDatePicker { Mode = UIDatePickerMode.Date, TimeZone = new NSTimeZone("UTC") };
+			return new CalendarAnchor { Mode = UIDatePickerMode.Date, TimeZone = new NSTimeZone("UTC") };
 		}
 
 		bool _syncingOpenState;
@@ -48,9 +45,8 @@ namespace Microsoft.Maui.Handlers
 				platformView.Date = dt.ToNSDate();
 			}
 
-			// The compact UIDatePicker on MacCatalyst uses internal UITextField subviews
-			// for the date segments. Wire up EditingDidBegin directly on those fields.
-			WireTextFields(platformView);
+			if (platformView is CalendarAnchor anchor)
+				anchor.Button.TouchUpInside += OnCalendarClicked;
 
 			base.ConnectHandler(platformView);
 		}
@@ -59,130 +55,133 @@ namespace Microsoft.Maui.Handlers
 		{
 			_proxy.Disconnect(platformView);
 
-			UnwireTextFields(platformView);
-
-			if (_windowCloseObserver is not null)
-			{
-				NSNotificationCenter.DefaultCenter.RemoveObserver(_windowCloseObserver);
-				_windowCloseObserver = null;
-			}
-
-			_isDatePickerOpen = false;
+			if (platformView is CalendarAnchor anchor)
+				anchor.Button.TouchUpInside -= OnCalendarClicked;
+			CloseCalendar();
 
 			base.DisconnectHandler(platformView);
 		}
 
 
-		// Recursively traverses the view hierarchy and yields all UITextField subviews.
-		// Used to find the internal text fields of the compact UIDatePicker on MacCatalyst.
-		static IEnumerable<UITextField> GetTextFields(UIView view)
-		{
-			foreach (var subview in view.Subviews)
-			{
+		internal bool UsesCalendarPopover => PlatformView is CalendarAnchor;
+		internal bool IsCalendarPresented => _popover?.IsPresented == true;
 
-				if (subview is UITextField textField)
-				{
-					yield return textField;
-				}
-				else
-				{
-					foreach (var nested in GetTextFields(subview))
-					{
-						yield return nested;
-					}
-				}
+		internal bool SetCalendarPresentation(IDatePicker view, bool open)
+		{
+			if (!open)
+			{
+				CloseCalendar();
+				return false;
 			}
+			if (_popover is null && PlatformView is CalendarAnchor anchor)
+			{
+				_popover = CatalystPickerPopover.Show(anchor, view, this, static (handler, popover, presented) => handler.OnCalendarPresentationChanged(popover, presented));
+				if (_popover is not null)
+					_popover.Picker.ValueChanged += OnCalendarDateChanged;
+			}
+			return _popover is not null;
 		}
 
-		void WireTextFields(UIView view)
+		void CloseCalendar()
 		{
-			foreach (var textField in GetTextFields(view))
-			{
-				textField.EditingDidBegin += OnEditingDidBegin;
-			}
-		}
-
-		void UnwireTextFields(UIView view)
-		{
-			foreach (var textField in GetTextFields(view))
-			{
-				textField.EditingDidBegin -= OnEditingDidBegin;
-			}
-		}
-
-		void OnEditingDidBegin(object? sender, EventArgs e)
-		{
-			if (_isDatePickerOpen)
-			{
+			if (_popover is not { } popover)
 				return;
-			}
-
-			_isDatePickerOpen = true;
-
-			// Register a one-shot observer scoped to this picker's open lifetime.
-			// On MacCatalyst the popover runs in an AppKit NSWindow; tapping outside
-			// dismisses it at the AppKit level without firing UITextField EditingDidEnd.
-			// Registering here (not in ConnectHandler) avoids spurious fires from
-			// unrelated window closes while the picker is not open.
-			_windowCloseObserver = NSNotificationCenter.DefaultCenter.AddObserver(WindowDidCloseNotification, OnWindowClosed);
-
-			SetVirtualOpenStateFromNative(true);
+			_popover = null;
+			popover.Picker.ValueChanged -= OnCalendarDateChanged;
+			popover.DismissViewController(false, null);
 		}
 
-		void OnWindowClosed(NSNotification notification)
+		void OnCalendarPresentationChanged(CatalystPickerPopover popover, bool presented)
 		{
-			// One-shot: remove the observer immediately so it won't fire again.
-			if (_windowCloseObserver is not null)
+			if (_popover != popover)
+				return;
+			if (!presented)
 			{
-				NSNotificationCenter.DefaultCenter.RemoveObserver(_windowCloseObserver);
-				_windowCloseObserver = null;
+				_popover = null;
+				popover.Picker.ValueChanged -= OnCalendarDateChanged;
 			}
-
-			_isDatePickerOpen = false;
-
-			SetVirtualOpenStateFromNative(false);
-
-			// On MacCatalyst the internal UITextFields stay as first responder
-			// (visually highlighted) even after the popover window closes.
-			// EndEditing(true) on the parent view does not propagate to them,
-			// so we must directly resign each tracked text field on the next
-			// run-loop iteration (the notification fires before UIKit is ready).
-			ResignTextFields();
+			SetVirtualOpenState(presented);
 		}
 
-		void ResignTextFields()
+		void OnCalendarClicked(object? sender, EventArgs e)
 		{
-			var platformView = PlatformView;
-			CoreFoundation.DispatchQueue.MainQueue.DispatchAsync(() =>
+			SyncOpenState(true, refreshIfAlreadyFirstResponder: false);
+		}
+
+		void OnCalendarDateChanged(object? sender, EventArgs e)
+		{
+			if (UpdateImmediately && VirtualView is { } view && sender is UIDatePicker picker)
+				view.Date = picker.Date.ToDateTime();
+		}
+
+		sealed class CalendarAnchor : UIDatePicker
+		{
+			[UnconditionalSuppressMessage("Memory", "MEM0002", Justification = "This button is owned by the native view hierarchy; the handler unsubscribes on disconnect.")]
+			internal UIButton Button { get; } = new(UIButtonType.System);
+
+			public CalendarAnchor()
 			{
-				foreach (var textField in GetTextFields(platformView))
-				{
-					if (textField.IsFirstResponder)
-					{
-						textField.ResignFirstResponder();
-					}
-				}
-			});
+				AddSubview(Button);
+			}
+
+			public override void LayoutSubviews()
+			{
+				base.LayoutSubviews();
+				// Keep the public UIDatePicker platform type, but expose only the MAUI calendar trigger.
+				foreach (var child in Subviews)
+					if (child != Button)
+						child.Hidden = true;
+				Button.Frame = Bounds;
+				Button.Enabled = Enabled;
+				BringSubviewToFront(Button);
+			}
+
+			public override CGSize SizeThatFits(CGSize size) => Button.SizeThatFits(size);
+
+			public override UIView? HitTest(CGPoint point, UIEvent? uievent)
+			{
+				// The stock picker's hit testing only targets its own date segments.
+				if (Hidden || !Enabled || !UserInteractionEnabled || Alpha < 0.01f || !Bounds.Contains(point))
+					return null;
+
+				return Button.HitTest(ConvertPointToView(point, Button), uievent);
+			}
 		}
 
 		public static partial void MapFormat(IDatePickerHandler handler, IDatePicker datePicker)
 		{
 			handler.PlatformView?.UpdateFormat(datePicker);
+			UpdateCalendarTitle(handler, datePicker);
+			if (handler is DatePickerHandler { _popover: { } popover })
+				popover.Picker.UpdateFormat(datePicker);
 		}
 
 		public static partial void MapDate(IDatePickerHandler handler, IDatePicker datePicker)
 		{
 			handler.PlatformView?.UpdateDate(datePicker);
+			UpdateCalendarTitle(handler, datePicker);
+			if (handler is DatePickerHandler { _popover: { } popover })
+				popover.Picker.UpdateDate(datePicker);
+		}
+
+		static void UpdateCalendarTitle(IDatePickerHandler handler, IDatePicker view)
+		{
+			if (handler.PlatformView is CalendarAnchor anchor)
+				anchor.Button.SetTitle((view.Date ?? DateTime.Today).ToString(view.Format), UIControlState.Normal);
 		}
 
 		public static partial void MapMinimumDate(IDatePickerHandler handler, IDatePicker datePicker)
 		{
 			handler.PlatformView?.UpdateMinimumDate(datePicker);
+			if (handler is DatePickerHandler { _popover: { } popover })
+				popover.Picker.UpdateMinimumDate(datePicker);
 		}
 
 		public static partial void MapMaximumDate(IDatePickerHandler handler, IDatePicker datePicker)
 		{
 			handler.PlatformView?.UpdateMaximumDate(datePicker);
+			if (handler is DatePickerHandler { _popover: { } popover })
+				popover.Picker.UpdateMaximumDate(datePicker);
 		}
 
 		public static partial void MapCharacterSpacing(IDatePickerHandler handler, IDatePicker datePicker)
@@ -196,7 +195,10 @@ namespace Microsoft.Maui.Handlers
 
 		public static partial void MapTextColor(IDatePickerHandler handler, IDatePicker datePicker)
 		{
-			handler.PlatformView?.UpdateTextColor(datePicker);
+			if (handler.PlatformView is CalendarAnchor anchor)
+				anchor.Button.SetTitleColor(datePicker.TextColor?.ToPlatform(), UIControlState.Normal);
+			else
+				handler.PlatformView?.UpdateTextColor(datePicker);
 		}
 
 		public static partial void MapFlowDirection(IDatePickerHandler handler, IDatePicker datePicker)
@@ -243,12 +245,12 @@ namespace Microsoft.Maui.Handlers
 			try
 			{
 				var platformView = PlatformView;
-				// The stock compact picker has no public API to show or dismiss its calendar.
-				// Keep reporting the native interaction state instead of inferring it from focus.
-				if (platformView.GetType() == typeof(UIDatePicker))
+				if (platformView is CalendarAnchor && VirtualView is { } view)
 				{
-					SetVirtualOpenState(_isDatePickerOpen);
-					return _isDatePickerOpen;
+					var accepted = SetCalendarPresentation(view, shouldBeOpen);
+					if (!accepted || IsCalendarPresented)
+						SetVirtualOpenState(accepted);
+					return accepted;
 				}
 
 				bool actualOpen;
@@ -280,29 +282,14 @@ namespace Microsoft.Maui.Handlers
 			}
 		}
 
-		void SetVirtualOpenStateFromNative(bool isOpen)
-		{
-			if (_syncingOpenState)
-				return;
-
-			_syncingOpenState = true;
-			try
-			{
-				SetVirtualOpenState(isOpen);
-			}
-			finally
-			{
-				_syncingOpenState = false;
-			}
-		}
-
 		void SetVirtualOpenState(bool isOpen)
 		{
 			_nativeOpenState = isOpen;
 
 			if (VirtualView is IDatePicker virtualView)
 			{
-				virtualView.IsOpen = isOpen;
+				if (virtualView.IsOpen != isOpen)
+					virtualView.IsOpen = isOpen;
 				virtualView.IsFocused = isOpen;
 			}
 		}
@@ -339,8 +326,6 @@ namespace Microsoft.Maui.Handlers
 				{
 					if (handler.UpdateImmediately)
 						handler.SetVirtualViewDate();
-
-					handler.SetVirtualOpenStateFromNative(true);
 				}
 			}
 		}

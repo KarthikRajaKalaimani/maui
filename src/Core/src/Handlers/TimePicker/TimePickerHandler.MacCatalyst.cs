@@ -8,6 +8,7 @@ namespace Microsoft.Maui.Handlers
 	public partial class TimePickerHandler : ViewHandler<ITimePicker, UIDatePicker>
 	{
 		readonly UIDatePickerProxy _proxy = new();
+		CatalystPickerPopover? _popover;
 
 		protected override UIDatePicker CreatePlatformView()
 		{
@@ -25,6 +26,7 @@ namespace Microsoft.Maui.Handlers
 
 		protected override void DisconnectHandler(UIDatePicker platformView)
 		{
+			CloseTimePopover();
 			base.DisconnectHandler(platformView);
 
 			_proxy.Disconnect(platformView);
@@ -33,11 +35,15 @@ namespace Microsoft.Maui.Handlers
 		public static void MapFormat(ITimePickerHandler handler, ITimePicker timePicker)
 		{
 			handler.PlatformView?.UpdateFormat(timePicker);
+			if (handler is TimePickerHandler { _popover: { } popover })
+				popover.Picker.UpdateFormat(timePicker);
 		}
 
 		public static void MapTime(ITimePickerHandler handler, ITimePicker timePicker)
 		{
 			handler.PlatformView?.UpdateTime(timePicker);
+			if (handler is TimePickerHandler { _popover: { } popover })
+				popover.Picker.UpdateTime(timePicker);
 		}
 
 		public static void MapCharacterSpacing(ITimePickerHandler handler, ITimePicker timePicker)
@@ -65,9 +71,62 @@ namespace Microsoft.Maui.Handlers
 
 		internal static void MapIsOpen(ITimePickerHandler handler, ITimePicker timePicker)
 		{
-			// The stock time picker edits its segments in place and has no dropdown.
-			if (timePicker.IsOpen && handler.PlatformView?.GetType() == typeof(UIDatePicker))
-				timePicker.IsOpen = false;
+			if (handler is TimePickerHandler timeHandler && timeHandler.UsesTimePopover)
+			{
+				var presented = timeHandler.SetTimePresentation(timePicker, timePicker.IsOpen);
+				if (timePicker.IsOpen != presented)
+					timePicker.IsOpen = presented;
+			}
+		}
+
+		internal bool UsesTimePopover => PlatformView?.GetType() == typeof(UIDatePicker);
+		internal bool IsTimePresented => _popover?.IsPresented == true;
+
+		internal bool SetTimePresentation(ITimePicker view, bool open)
+		{
+			if (!open)
+			{
+				CloseTimePopover();
+				return false;
+			}
+			if (_popover is null && PlatformView is { } anchor)
+			{
+				_popover = CatalystPickerPopover.Show(anchor, view, this, static (handler, popover, presented) => handler.OnTimePopoverPresentationChanged(popover, presented));
+				if (_popover is not null)
+					_popover.Picker.ValueChanged += OnPopoverTimeChanged;
+			}
+			return _popover is not null;
+		}
+
+		void CloseTimePopover()
+		{
+			if (_popover is not { } popover)
+				return;
+			_popover = null;
+			popover.Picker.ValueChanged -= OnPopoverTimeChanged;
+			popover.DismissViewController(false, null);
+		}
+
+		void OnTimePopoverPresentationChanged(CatalystPickerPopover popover, bool presented)
+		{
+			if (_popover != popover)
+				return;
+			if (!presented)
+			{
+				_popover = null;
+				popover.Picker.ValueChanged -= OnPopoverTimeChanged;
+			}
+			if (VirtualView is { } view && view.IsOpen != presented)
+				view.IsOpen = presented;
+		}
+
+		void OnPopoverTimeChanged(object? sender, EventArgs e)
+		{
+			if (UpdateImmediately && VirtualView is { } view && sender is UIDatePicker picker)
+			{
+				var time = picker.Date.ToDateTime();
+				view.Time = new TimeSpan(time.Hour, time.Minute, 0);
+			}
 		}
 
 		void SetVirtualViewTime()

@@ -51,6 +51,9 @@ namespace Microsoft.Maui.Controls
 		/// <summary>Bindable property for <see cref="IsOpen"/>.</summary>
 		public static readonly BindableProperty IsOpenProperty =
 			BindableProperty.Create(nameof(ITimePicker.IsOpen), typeof(bool), typeof(TimePicker), default, BindingMode.TwoWay,
+#if MACCATALYST
+				coerceValue: static (bindable, value) => ((TimePicker)bindable).CoerceTimeOpen((bool)value),
+#endif
 				propertyChanged: OnIsOpenPropertyChanged);
 
 		readonly Lazy<PlatformConfigurationRegistry<TimePicker>> _platformConfigurationRegistry;
@@ -178,17 +181,47 @@ namespace Microsoft.Maui.Controls
 		}
 
 #if MACCATALYST
-		bool _lastNotifiedIsOpen;
-#else
-		readonly Queue<Action> _pendingIsOpenActions = new Queue<Action>();
+		bool _openTimeOnLoaded;
+
+		bool CoerceTimeOpen(bool open)
+		{
+			if (_openTimeOnLoaded)
+			{
+				_openTimeOnLoaded = false;
+				Loaded -= OpenTimeOnLoaded;
+			}
+
+			if (Handler is TimePickerHandler handler && handler.UsesTimePopover &&
+				(!open || handler.PlatformView.Window is not null))
+			{
+				handler.SetTimePresentation(this, open);
+				return handler.IsTimePresented;
+			}
+
+			if (open && (Handler is null || Handler is TimePickerHandler { UsesTimePopover: true }))
+			{
+				_openTimeOnLoaded = true;
+				Loaded += OpenTimeOnLoaded;
+				return false;
+			}
+
+			return open;
+		}
+
+		void OpenTimeOnLoaded(object sender, EventArgs e)
+		{
+			Dispatcher.Dispatch(() =>
+			{
+				if (_openTimeOnLoaded)
+					SetValue(IsOpenProperty, true, GetContext(IsOpenProperty)?.Values.GetSpecificity() ?? SetterSpecificity.ManualValueSetter);
+			});
+		}
 #endif
+
+		readonly Queue<Action> _pendingIsOpenActions = new Queue<Action>();
 
 		void OnIsOpenPropertyChanged(bool oldValue, bool newValue)
 		{
-#if MACCATALYST
-			// Let the handler reject unsupported requests before raising an event.
-			NotifyWhenPropertySetSettles(IsOpenProperty);
-#else
 			if (Handler?.VirtualView is TimePicker)
 			{
 				HandleIsOpenChanged();
@@ -197,32 +230,18 @@ namespace Microsoft.Maui.Controls
 			{
 				_pendingIsOpenActions.Enqueue(HandleIsOpenChanged);
 			}
-#endif
 		}
-
-#if MACCATALYST
-		private protected override void OnPropertySetSettled(BindableProperty property)
-		{
-			base.OnPropertySetSettled(property);
-			if (property == IsOpenProperty)
-				HandleIsOpenChanged();
-		}
-#endif
 
 		protected override void OnHandlerChanged()
 		{
 			base.OnHandlerChanged();
 
-#if MACCATALYST
-			HandleIsOpenChanged();
-#else
 			// Process any pending actions when handler becomes available
 			while (_pendingIsOpenActions.Count > 0 && Handler != null)
 			{
 				var action = _pendingIsOpenActions.Dequeue();
 				action.Invoke();
 			}
-#endif
 		}
 
 		void HandleIsOpenChanged()
@@ -230,12 +249,6 @@ namespace Microsoft.Maui.Controls
 			if (Handler?.VirtualView is not TimePicker timePicker)
 				return;
 
-#if MACCATALYST
-			if (_lastNotifiedIsOpen == timePicker.IsOpen)
-				return;
-
-			_lastNotifiedIsOpen = timePicker.IsOpen;
-#endif
 			if (timePicker.IsOpen)
 				timePicker.Opened?.Invoke(timePicker, TimePickerOpenedEventArgs.Empty);
 			else

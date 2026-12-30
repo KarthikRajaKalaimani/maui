@@ -15,7 +15,7 @@ public interface ITimePicker : IView, ITextStyle
 	/// </value>
 	/// <remarks>
 	/// Setting this property programmatically opens or closes the dropdown on supported platforms.
-	/// The default Mac Catalyst picker edits the time in place and has no dropdown.
+	/// On Mac Catalyst, the default time picker presents a native time selector in a popover.
 	/// Controls may also update this property when the dropdown is opened or closed through user interaction.
 	/// </remarks>
 #if NETSTANDARD2_0

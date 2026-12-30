@@ -1,10 +1,16 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Handlers;
 using Microsoft.Maui.Hosting;
 using Microsoft.Maui.Platform;
 using Xunit;
+#if MACCATALYST
+using CoreGraphics;
+using UIKit;
+using static Microsoft.Maui.DeviceTests.AssertHelpers;
+#endif
 
 namespace Microsoft.Maui.DeviceTests;
 
@@ -75,84 +81,180 @@ public partial class DatePickerTests : ControlsHandlerTestBase
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task DatePickerRejectedOpenDoesNotRaiseEvents(bool requestBeforeAttach)
+	public async Task DatePickerIsOpenPresentsAndDismissesCalendar(bool requestBeforeAttach)
 	{
 		SetupBuilder();
 		var picker = new DatePicker { IsOpen = requestBeforeAttach };
-		var events = 0;
-		picker.Opened += (_, _) => events++;
-		picker.Closed += (_, _) => events++;
+		var states = new List<bool>();
+		picker.Opened += (_, _) => states.Add(true);
+		picker.Closed += (_, _) => states.Add(false);
+		Assert.False(picker.IsOpen);
 
-		await CreateHandlerAndAddToWindow<DatePickerHandler>(picker, _ =>
+		await CreateHandlerAndAddToWindow<DatePickerHandler>(picker, async handler =>
 		{
 			if (!requestBeforeAttach)
 				picker.IsOpen = true;
 
+			var popover = await AssertPickerPresented(handler.PlatformView, UIDatePickerMode.Date);
+			Assert.True(picker.IsOpen);
+			picker.IsOpen = false;
+			await AssertEventually(() => popover.PresentingViewController is null);
 			Assert.False(picker.IsOpen);
-			Assert.Equal(0, events);
+			Assert.Equal(new[] { true, false }, states);
 		});
 	}
 
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task TimePickerRejectedOpenDoesNotRaiseEvents(bool requestBeforeAttach)
+	public async Task TimePickerIsOpenPresentsAndDismissesTimePicker(bool requestBeforeAttach)
 	{
 		SetupBuilder();
 		var picker = new TimePicker { IsOpen = requestBeforeAttach };
-		var events = 0;
-		picker.Opened += (_, _) => events++;
-		picker.Closed += (_, _) => events++;
+		var states = new List<bool>();
+		picker.Opened += (_, _) => states.Add(true);
+		picker.Closed += (_, _) => states.Add(false);
+		Assert.False(picker.IsOpen);
 
-		await CreateHandlerAndAddToWindow<TimePickerHandler>(picker, _ =>
+		await CreateHandlerAndAddToWindow<TimePickerHandler>(picker, async handler =>
 		{
 			if (!requestBeforeAttach)
 				picker.IsOpen = true;
 
+			var popover = await AssertPickerPresented(handler.PlatformView, UIDatePickerMode.Time);
+			Assert.True(picker.IsOpen);
+			picker.IsOpen = false;
+			await AssertEventually(() => popover.PresentingViewController is null);
 			Assert.False(picker.IsOpen);
-			Assert.Equal(0, events);
+			Assert.Equal(new[] { true, false }, states);
+		});
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task DatePickerUsesSameCalendarForFocusAndClick(bool click)
+	{
+		SetupBuilder();
+		var picker = new DatePicker();
+
+		await CreateHandlerAndAddToWindow<DatePickerHandler>(picker, async handler =>
+		{
+			if (click)
+			{
+				var button = Assert.Single(handler.PlatformView.Subviews, view => view is UIButton);
+				var calendarButton = Assert.IsType<UIButton>(button);
+				var center = calendarButton.ConvertPointToView(
+					new CGPoint(calendarButton.Bounds.GetMidX(), calendarButton.Bounds.GetMidY()), handler.PlatformView);
+				Assert.Same(calendarButton, handler.PlatformView.HitTest(center, null));
+				calendarButton.SendActionForControlEvents(UIControlEvent.TouchUpInside);
+			}
+			else
+			{
+				Assert.True(picker.Focus());
+			}
+
+			var popover = await AssertPickerPresented(handler.PlatformView, UIDatePickerMode.Date);
+			Assert.True(picker.IsOpen);
+			picker.IsOpen = false;
+			await AssertEventually(() => popover.PresentingViewController is null);
+			Assert.False(picker.IsOpen);
 		});
 	}
 
 	[Fact]
-	public async Task BoundDatePickerRejectedOpenDoesNotRaiseEvents()
+	public async Task DatePickerSegmentEditingDoesNotPublishOpenState()
 	{
 		SetupBuilder();
 		var picker = new DatePicker();
-		var events = 0;
-		picker.Opened += (_, _) => events++;
-		picker.Closed += (_, _) => events++;
+		var opened = 0;
+		picker.Opened += (_, _) => opened++;
 
-		await CreateHandlerAndAddToWindow<DatePickerHandler>(picker, _ =>
+		await CreateHandlerAndAddToWindow<DatePickerHandler>(picker, handler =>
+		{
+			var segment = FindDateSegment(handler.PlatformView);
+			Assert.NotNull(segment);
+			segment.SendActionForControlEvents(UIControlEvent.EditingDidBegin);
+
+			Assert.False(picker.IsOpen);
+			Assert.Equal(0, opened);
+		});
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task BlockedOpenIsNotPublishedThroughPropertyChanged(bool useBinding)
+	{
+		SetupBuilder();
+		var picker = new DatePicker { IsEnabled = false };
+		var reportedOpen = new List<bool>();
+		picker.PropertyChanged += (_, e) =>
+		{
+			if (e.PropertyName == nameof(DatePicker.IsOpen))
+				reportedOpen.Add(picker.IsOpen);
+		};
+
+		await CreateHandlerAndAddToWindow<DatePickerHandler>(picker, async handler =>
 		{
 			var source = new Switch();
-			picker.SetBinding(DatePicker.IsOpenProperty, new Binding(nameof(Switch.IsToggled), BindingMode.OneWay, source: source));
-
-			source.IsToggled = true;
-
+			if (useBinding)
+			{
+				picker.SetBinding(DatePicker.IsOpenProperty, new Binding(nameof(Switch.IsToggled), BindingMode.OneWay, source: source));
+				source.IsToggled = true;
+			}
+			else
+			{
+				picker.IsOpen = true;
+			}
 			Assert.False(picker.IsOpen);
-			Assert.Equal(0, events);
+			Assert.Empty(reportedOpen);
+
+			picker.IsEnabled = true;
+			if (useBinding)
+			{
+				source.IsToggled = false;
+				source.IsToggled = true;
+			}
+			else
+			{
+				picker.IsOpen = true;
+			}
+			await AssertPickerPresented(handler.PlatformView, UIDatePickerMode.Date);
+			picker.IsOpen = false;
+			Assert.Equal(new[] { true, false }, reportedOpen);
 		});
 	}
 
-	[Fact]
-	public async Task DatePickerRejectedFocusDoesNotRaiseEvents()
+	static async Task<UIViewController> AssertPickerPresented(UIView anchor, UIDatePickerMode mode)
 	{
-		SetupBuilder();
-		var picker = new DatePicker();
-		var events = 0;
-		picker.Opened += (_, _) => events++;
-		picker.Closed += (_, _) => events++;
-
-		await CreateHandlerAndAddToWindow<DatePickerHandler>(picker, _ =>
+		UIViewController controller = null;
+		await AssertEventually(() =>
 		{
-			((IView)picker).IsFocused = true;
-			Assert.False(picker.Focus());
-			Assert.False(picker.Focus());
-			Assert.False(picker.IsFocused);
-			Assert.False(picker.IsOpen);
-			Assert.Equal(0, events);
+			var top = anchor.Window.RootViewController;
+			while (top.PresentedViewController is { } presented)
+				top = presented;
+			controller = top;
+			return controller.ModalPresentationStyle == UIModalPresentationStyle.Popover &&
+				controller.ViewIfLoaded is UIDatePicker { Window: not null };
 		});
+		Assert.Equal(UIModalPresentationStyle.Popover, controller.ModalPresentationStyle);
+		var picker = Assert.IsType<UIDatePicker>(controller.View);
+		Assert.Equal(mode, picker.Mode);
+		Assert.NotNull(picker.Window);
+		return controller;
+	}
+
+	static UITextField FindDateSegment(UIView view)
+	{
+		foreach (var child in view.Subviews)
+		{
+			if (child is UITextField segment)
+				return segment;
+			if (FindDateSegment(child) is { } nested)
+				return nested;
+		}
+		return null;
 	}
 #endif
 
