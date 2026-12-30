@@ -166,6 +166,13 @@ namespace Microsoft.Maui.Controls
 				else
 					script = "try{eval('" + script + "')}catch(e){'null'};";
 			}
+			else
+			{
+				// Android runs the script as a top-level script, so its let/const/class declarations would persist on the
+				// page and make the next evaluation declaring the same names throw. A block scopes them to this call like
+				// eval() does on the other platforms, keeps the completion value, and the line breaks end any // comment.
+				script = "{\n" + script + "\n}";
+			}
 
 			string result;
 
