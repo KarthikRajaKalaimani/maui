@@ -243,6 +243,14 @@ namespace Microsoft.Maui.Handlers
 			try
 			{
 				var platformView = PlatformView;
+				// The stock compact picker has no public API to show or dismiss its calendar.
+				// Keep reporting the native interaction state instead of inferring it from focus.
+				if (platformView.GetType() == typeof(UIDatePicker))
+				{
+					SetVirtualOpenState(_isDatePickerOpen);
+					return _isDatePickerOpen;
+				}
+
 				bool actualOpen;
 				if (shouldBeOpen)
 				{
@@ -253,13 +261,7 @@ namespace Microsoft.Maui.Handlers
 					if (!platformView.IsFirstResponder)
 						didBecomeFirstResponder = platformView.BecomeFirstResponder();
 
-					// Stock UIDatePicker on MacCatalyst does not reliably report first-responder
-					// state from a programmatic open request; custom platform views use native results.
-					var canAssumeStockPickerOpened = platformView.GetType() == typeof(UIDatePicker) &&
-						platformView.Enabled &&
-						platformView.UserInteractionEnabled;
-
-					actualOpen = platformView.IsFirstResponder || didBecomeFirstResponder || canAssumeStockPickerOpened;
+					actualOpen = platformView.IsFirstResponder || didBecomeFirstResponder;
 				}
 				else
 				{

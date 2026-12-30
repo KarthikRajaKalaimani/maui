@@ -65,7 +65,9 @@ namespace Microsoft.Maui.Handlers
 
 		internal static void MapIsOpen(ITimePickerHandler handler, ITimePicker timePicker)
 		{
-
+			// The stock time picker edits its segments in place and has no dropdown.
+			if (timePicker.IsOpen && handler.PlatformView?.GetType() == typeof(UIDatePicker))
+				timePicker.IsOpen = false;
 		}
 
 		void SetVirtualViewTime()

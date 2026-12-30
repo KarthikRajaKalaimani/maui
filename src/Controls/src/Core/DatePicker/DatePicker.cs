@@ -159,6 +159,24 @@ namespace Microsoft.Maui.Controls
 			set => SetValue(IsOpenProperty, value);
 		}
 
+#if MACCATALYST
+		bool IDatePicker.IsOpen
+		{
+			get => IsOpen;
+			set
+			{
+				var context = GetContext(IsOpenProperty);
+				var specificity = context?.Values.GetSpecificity();
+				if (specificity == SetterSpecificity.FromHandler)
+					specificity = context.Values.GetClearedSpecificity();
+
+				SetValue(IsOpenProperty, value, specificity == SetterSpecificity.ManualValueSetter
+					? SetterSpecificity.ManualValueSetter
+					: SetterSpecificity.FromHandler);
+			}
+		}
+#endif
+
 		static void OnIsOpenPropertyChanged(BindableObject bindable, object oldValue, object newValue)
 		{
 			((DatePicker)bindable).OnIsOpenPropertyChanged((bool)oldValue, (bool)newValue);
@@ -189,10 +207,18 @@ namespace Microsoft.Maui.Controls
 		{
 		}
 
+#if MACCATALYST
+		bool _lastNotifiedIsOpen;
+#else
 		readonly Queue<Action> _pendingIsOpenActions = new Queue<Action>();
+#endif
 
 		void OnIsOpenPropertyChanged(bool oldValue, bool newValue)
 		{
+#if MACCATALYST
+			// Let the handler reject unsupported requests before raising an event.
+			NotifyWhenPropertySetSettles(IsOpenProperty);
+#else
 			if (Handler?.VirtualView is DatePicker)
 			{
 				HandleIsOpenChanged();
@@ -201,18 +227,32 @@ namespace Microsoft.Maui.Controls
 			{
 				_pendingIsOpenActions.Enqueue(HandleIsOpenChanged);
 			}
+#endif
 		}
+
+#if MACCATALYST
+		private protected override void OnPropertySetSettled(BindableProperty property)
+		{
+			base.OnPropertySetSettled(property);
+			if (property == IsOpenProperty)
+				HandleIsOpenChanged();
+		}
+#endif
 
 		protected override void OnHandlerChanged()
 		{
 			base.OnHandlerChanged();
 
+#if MACCATALYST
+			HandleIsOpenChanged();
+#else
 			// Process any pending actions when handler becomes available
 			while (_pendingIsOpenActions.Count > 0 && Handler != null)
 			{
 				var action = _pendingIsOpenActions.Dequeue();
 				action.Invoke();
 			}
+#endif
 		}
 
 		void HandleIsOpenChanged()
@@ -220,6 +260,12 @@ namespace Microsoft.Maui.Controls
 			if (Handler?.VirtualView is not DatePicker datePicker)
 				return;
 
+#if MACCATALYST
+			if (_lastNotifiedIsOpen == datePicker.IsOpen)
+				return;
+
+			_lastNotifiedIsOpen = datePicker.IsOpen;
+#endif
 			if (datePicker.IsOpen)
 				datePicker.Opened?.Invoke(datePicker, DatePickerOpenedEventArgs.Empty);
 			else

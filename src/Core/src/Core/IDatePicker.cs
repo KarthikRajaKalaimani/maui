@@ -14,7 +14,8 @@ public interface IDatePicker : IView, ITextStyle
 	/// <c>true</c> if the dropdown is currently open and visible; otherwise, <c>false</c>.
 	/// </value>
 	/// <remarks>
-	/// Setting this property programmatically will open or close the dropdown.
+	/// Setting this property programmatically opens or closes the dropdown on supported platforms.
+	/// The default Mac Catalyst picker does not support opening or closing its calendar programmatically.
 	/// Controls may also update this property when the dropdown is opened or closed through user interaction.
 	/// </remarks>
 #if NETSTANDARD2_0

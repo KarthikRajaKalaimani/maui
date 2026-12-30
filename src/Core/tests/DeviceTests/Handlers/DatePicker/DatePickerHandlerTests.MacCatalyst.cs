@@ -24,8 +24,8 @@ namespace Microsoft.Maui.DeviceTests
 			Assert.Same(DatePickerHandler.CommandMapper, handler._commandMapper);
 		}
 
-		[Fact(DisplayName = "Focus Opens DatePicker When Virtual Focus Is Stale")]
-		public async Task FocusOpensDatePickerWhenVirtualFocusIsStale()
+		[Fact(DisplayName = "Focus Does Not Open the Stock DatePicker")]
+		public async Task FocusDoesNotOpenStockDatePicker()
 		{
 			var datePicker = new DatePickerStub
 			{
@@ -34,80 +34,15 @@ namespace Microsoft.Maui.DeviceTests
 				Height = 44
 			};
 
-			await AttachAndRun<DatePickerHandler>(datePicker, async handler =>
+			await AttachAndRun<DatePickerHandler>(datePicker, handler =>
 			{
 				datePicker.IsFocused = true;
-				datePicker.IsOpen = false;
 
-				var focusResult = handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest());
-
-				Assert.True(focusResult);
-				await AssertEventually(
-					() => datePicker.IsFocused && datePicker.IsOpen,
-					message: "DatePicker focus did not open when virtual focus was stale.");
-			});
-		}
-
-		[Fact(DisplayName = "Focus Can Be Repeated After Unfocus")]
-		public async Task FocusCanBeRepeatedAfterUnfocus()
-		{
-			var datePicker = new DatePickerStub
-			{
-				Date = new DateTime(2026, 5, 20),
-				Width = 200,
-				Height = 44
-			};
-
-			await AttachAndRun<DatePickerHandler>(datePicker, async handler =>
-			{
-				await AssertFocusCycle(datePicker, handler);
-				await AssertFocusCycle(datePicker, handler);
-			});
-		}
-
-		[Fact(DisplayName = "Focus Can Be Repeated While Open")]
-		public async Task FocusCanBeRepeatedWhileOpen()
-		{
-			var datePicker = new DatePickerStub
-			{
-				Date = new DateTime(2026, 5, 20),
-				Width = 200,
-				Height = 44
-			};
-
-			await AttachAndRun<DatePickerHandler>(datePicker, async handler =>
-			{
-				var firstFocusResult = handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest());
-
-				Assert.True(firstFocusResult);
-				await AssertEventually(
-					() => datePicker.IsFocused && datePicker.IsOpen,
-					message: "DatePicker did not enter the focused/open state.");
-
-				var secondFocusResult = handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest());
-
-				Assert.True(secondFocusResult);
-				await AssertEventually(
-					() => datePicker.IsFocused && datePicker.IsOpen,
-					message: "DatePicker did not remain in the focused/open state after repeated focus.");
-			});
-		}
-
-		[Fact(DisplayName = "IsOpen Can Reopen DatePicker")]
-		public async Task IsOpenCanReopenDatePicker()
-		{
-			var datePicker = new DatePickerStub
-			{
-				Date = new DateTime(2026, 5, 20),
-				Width = 200,
-				Height = 44
-			};
-
-			await AttachAndRun<DatePickerHandler>(datePicker, async handler =>
-			{
-				await AssertOpenState(datePicker, handler, true);
-				await AssertOpenState(datePicker, handler, false);
-				await AssertOpenState(datePicker, handler, true);
+				Assert.False(handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest()));
+				Assert.False(handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest()));
+				Assert.False(datePicker.IsFocused);
+				Assert.False(datePicker.IsOpen);
+				return Task.CompletedTask;
 			});
 		}
 
@@ -157,14 +92,13 @@ namespace Microsoft.Maui.DeviceTests
 				Width = 200,
 				Height = 44
 			};
-			var platformView = new NonFirstResponderOpenDatePicker();
-
-			DatePickerHandler.PlatformViewFactory = _ => platformView;
+			DatePickerHandler.PlatformViewFactory = _ => new NonFirstResponderOpenDatePicker();
 
 			try
 			{
 				await AttachAndRun<DatePickerHandler>(datePicker, async handler =>
 				{
+					var platformView = Assert.IsType<NonFirstResponderOpenDatePicker>(handler.PlatformView);
 					await AssertOpenState(datePicker, handler, true);
 
 					Assert.Equal(1, platformView.BecomeFirstResponderCount);
@@ -182,22 +116,6 @@ namespace Microsoft.Maui.DeviceTests
 			{
 				DatePickerHandler.PlatformViewFactory = null;
 			}
-		}
-
-		static async Task AssertFocusCycle(DatePickerStub datePicker, DatePickerHandler handler)
-		{
-			var focusResult = handler.InvokeWithResult(nameof(IView.Focus), new FocusRequest());
-
-			Assert.True(focusResult);
-			await AssertEventually(
-				() => datePicker.IsFocused && datePicker.IsOpen,
-				message: "DatePicker did not enter the focused/open state.");
-
-			handler.Invoke(nameof(IView.Unfocus), null);
-
-			await AssertEventually(
-				() => !datePicker.IsFocused && !datePicker.IsOpen,
-				message: "DatePicker did not leave the focused/open state.");
 		}
 
 		static async Task AssertOpenState(DatePickerStub datePicker, DatePickerHandler handler, bool isOpen)
